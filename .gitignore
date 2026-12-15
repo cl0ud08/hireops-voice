@@ -1,0 +1,42 @@
+# --- Secrets --------------------------------------------------------------
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+*.p12
+credentials*.json
+service-account*.json
+
+# --- Candidate data (never commit real resumes or recordings) -------------
+data/
+resumes/
+recordings/
+*.wav
+*.mp3
+*.m4a
+*.ogg
+
+# --- Python build artifacts -----------------------------------------------
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.ruff_cache/
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# --- Node / Next.js build artifacts ---------------------------------------
+node_modules/
+.next/
+out/
+
+# --- OS / editor ----------------------------------------------------------
+.DS_Store
+.idea/
+.vscode/

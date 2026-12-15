@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Lint and test (backend)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # Same images and healthchecks as infra/docker-compose.yml.
+    # Throwaway CI-only credentials; nothing here is a real secret.
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16 # plain postgres:16 lacks the vector extension
+        env:
+          POSTGRES_USER: hireops
+          POSTGRES_PASSWORD: hireops
+          POSTGRES_DB: hireops
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U hireops -d hireops"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+      rabbitmq:
+        image: rabbitmq:4-management
+        env:
+          RABBITMQ_DEFAULT_USER: hireops
+          RABBITMQ_DEFAULT_PASS: hireops
+        ports: ["5672:5672"]
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 10s --health-timeout 10s --health-retries 10
+          --health-start-period 30s
+
+    env:
+      DATABASE_URL: postgresql+asyncpg://hireops:hireops@localhost:5432/hireops
+      REDIS_URL: redis://localhost:6379/0
+      RABBITMQ_URL: amqp://hireops:hireops@localhost:5672/
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # setup-uv publishes no floating major tag (e.g. v10); pin the release commit.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.15"
+          working-directory: backend
+
+      - name: Install dependencies
+        run: uv sync --locked --project backend
+
+      - name: Ruff check
+        run: uv run --project backend ruff check .
+
+      - name: Ruff format check
+        run: uv run --project backend ruff format --check .
+
+      - name: Pytest
+        run: uv run --project backend pytest backend/tests

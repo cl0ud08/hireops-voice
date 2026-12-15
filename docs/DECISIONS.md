@@ -57,3 +57,42 @@ One entry per non-trivial choice. Rewrite in your own words over time: these are
 - **Decision:** Slice 1 (screening + evals + Slack approval) ships first and goes on the resume; then
   platform (auth, MCP, dashboard); then voice and scheduling.
 - **Trade-off:** voice, the most distinctive feature, comes last; the earlier slices are still complete products.
+
+### 2026-12-15: Phase 0 — `/health` design (draft: rewrite in your own words)
+- **Decision:** Postgres, Redis and RabbitMQ are probed concurrently, each with a 2 s timeout;
+  200 when all are reachable, otherwise 503 listing the failed dependencies. The response holds
+  only fixed strings (`ok` / `unreachable`); exception text is never returned and only the
+  exception type is logged, because driver errors can embed connection URLs and passwords.
+  RabbitMQ uses plain `aio_pika.connect` (`connect_robust` would retry forever).
+- **Alternatives:** sequential checks (slower, worst case 6 s); returning error messages (leaks
+  credentials); a health-check library (more dependency for three probes).
+- **Trade-off:** a new AMQP connection per health request; fine for an MVP, revisit if `/health`
+  is polled very frequently.
+
+### 2026-12-15: Phase 0 — app factory and fail-fast settings (draft)
+- **Decision:** `create_app(settings)` plus a module-level `app` for `fastapi dev`. The engine and
+  Redis client live in the FastAPI lifespan, not at module level. `DATABASE_URL`, `REDIS_URL` and
+  `RABBITMQ_URL` are required with no defaults; Langfuse keys are optional (`LANGFUSE_BASE_URL`,
+  the name used by the current Langfuse Python SDK) and the secret key is a `SecretStr`.
+- **Alternatives:** env-var monkeypatching in tests (global state, cache clearing); default URLs in
+  code (credentials in the repo, silent misconfiguration).
+- **Trade-off:** a local `.env` (copied from `.env.example`) is required before anything runs.
+
+### 2026-12-15: Phase 0 — tests use real services, in a separate `_test` database (draft)
+- **Decision:** tests run against real Postgres/Redis/RabbitMQ (compose locally, service containers
+  in CI). "Dependency down" is produced by pointing one URL at a closed port, not by mocks. Tests
+  use `<db>_test`, created on demand by a fixture, because the migration test runs `downgrade base`.
+  Tests fail, rather than skip, when services are down.
+- **Alternatives:** mocks (fast but don't prove connectivity); testcontainers (slower, more
+  machinery); a compose init script for the test DB (only runs on a fresh volume).
+- **Trade-off:** `pytest` needs `docker compose up` first.
+
+### 2026-12-15: Phase 0 — infrastructure and CI details (draft)
+- **Decision:** images `pgvector/pgvector:pg16`, `redis:7-alpine`, `rabbitmq:4-management`
+  (management UI for inspecting dead-letter queues from Phase 1); all ports bound to 127.0.0.1;
+  local-only dev credentials as overridable compose defaults. Alembic lives in `backend/migrations/`
+  and takes its URL from settings, never from `alembic.ini`. CI runs on pull requests and pushes to
+  `main`; secret scanning is pre-commit `detect-private-key` only (no gitleaks).
+- **Alternatives:** gitleaks (broader detection, one more tool); CI on PRs only (no signal for `main`).
+- **Trade-off:** `detect-private-key` catches private keys but not API tokens; `.gitignore`,
+  required-env settings and review cover the rest.
