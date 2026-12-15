@@ -41,7 +41,8 @@ subscriptions and billing are out of scope.
 - `agencies` (id, name, created_at)
 - `users` (id, agency_id, email, password_hash, role, is_active, created_at)
 - `jobs` (id, agency_id, title, jd_text, must_haves jsonb, nice_to_haves jsonb, screening_questions jsonb, created_by, created_at)
-- `candidates` (id, agency_id, name, email, phone, resume_url, profile jsonb, embedding vector(1536), embedding_model, created_at)
+- `candidates` (id, agency_id, name, email, phone, resume_url, resume_text, profile jsonb, embedding vector(1536), embedding_model, created_at)
+  - `resume_text` is the text extracted from the resume; Phase 2 validates evidence quotes against it
 - `applications` (id, agency_id, job_id, candidate_id, stage, score float, rationale jsonb, created_at, updated_at)
   - `stage` stored as text with a check constraint (easier to evolve than a Postgres enum)
 - `approvals` (id, agency_id, application_id, action, status, requested_at, decided_by, decided_at, slack_ts)
