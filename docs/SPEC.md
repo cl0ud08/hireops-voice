@@ -53,8 +53,10 @@ subscriptions and billing are out of scope.
 - `interviews` (id, agency_id, application_id, gcal_event_id, start_at, whatsapp_status)
 - `audit_log` (id, agency_id, actor, action, payload jsonb, created_at)
 
-**Embeddings:** OpenAI `text-embedding-3-small`, 1536 dimensions. Changing the embedding model
-requires re-embedding all stored vectors (the `embedding_model` column records which model produced each).
+**Embeddings:** 1536 dimensions: OpenAI `text-embedding-3-small` (production), or Gemini
+`gemini-embedding-001` at `output_dimensionality=1536` (development, free tier). Vectors from
+different models are not comparable: changing the embedding model requires re-embedding all stored
+vectors (the `embedding_model` column records which model produced each).
 
 ## 4. Components
 
@@ -68,8 +70,12 @@ requires re-embedding all stored vectors (the `embedding_model` column records w
 | S3 (local filesystem in dev) | Resume and recording storage |
 
 ### Providers (configurable, behind thin interfaces)
-- **LLM:** Anthropic primary, OpenAI alternative — all calls via `core/llm.py`
-- **Embeddings:** OpenAI `text-embedding-3-small`
+- **LLM:** Anthropic primary, OpenAI alternative — all calls via `core/llm.py`. Development
+  uses the Gemini free tier (`gemini-3.5-flash-lite`) for cost
+- **Embeddings:** OpenAI `text-embedding-3-small`; Gemini `gemini-embedding-001` (1536 dims) in
+  development
+- **Gemini free tier: synthetic data only.** Google may use free-tier inputs and outputs to improve
+  its products (human reviewers may read them). The app refuses Gemini when `ENVIRONMENT=production`
 - **Telephony:** Exotel first (India), interface allows Twilio later
 
 ### Services

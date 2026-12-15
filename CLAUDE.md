@@ -18,7 +18,9 @@ interview booking with WhatsApp confirmation. Built in three shippable slices (s
 - RabbitMQ (aio-pika) — background jobs only
 - Redis — caching, rate limiting, temporary state, locks
 - LangGraph — agent, `interrupt()` for approvals, Postgres checkpointer
-- LLM: Anthropic primary, OpenAI alternative. Embeddings: OpenAI `text-embedding-3-small` (1536 dims)
+- LLM: Anthropic primary, OpenAI alternative. Embeddings: OpenAI `text-embedding-3-small` (1536 dims).
+  Development: Gemini free tier (`gemini-3.5-flash-lite`, `gemini-embedding-001` at 1536 dims),
+  synthetic data only; refused when `ENVIRONMENT=production`
 - Langfuse Cloud for tracing (configurable; not in Docker Compose)
 - MCP: official `mcp` Python SDK (FastMCP)
 - Voice: Pipecat; telephony Exotel first, Twilio possible later

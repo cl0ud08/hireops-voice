@@ -112,3 +112,63 @@ One entry per non-trivial choice. Rewrite in your own words over time: these are
   reverse-proxy body size limit (e.g. nginx `client_max_body_size`).
 - **Lazy broker connection:** the API connects to RabbitMQ on the first upload (so it can start, and
   `/health` can report RabbitMQ as down, without RabbitMQ). The first upload is slightly slower.
+
+### 2026-12-15: Phase 1 — Gemini free tier as the development provider
+- **Decision:** add Gemini to `core/llm.py` behind the existing LLM and embeddings interfaces:
+  `gemini-3.5-flash-lite` for structured output and `gemini-embedding-001` at
+  `output_dimensionality=1536`, so `candidates.embedding vector(1536)` is unchanged.
+  `.env.example` selects it for development (`LLM_PROVIDER=gemini`, `EMBEDDING_PROVIDER=gemini`,
+  `WORKER_PREFETCH=1`); code defaults stay Anthropic/OpenAI, so a configuration that omits the
+  provider never sends data to the free tier.
+- **Why:** no budget for paid APIs during development; the free tier costs nothing.
+- **Alternatives:** paid Anthropic + OpenAI (the production choice, about $0.05 for the 30-resume
+  run); a local model (no free structured-output quality to match; more machinery).
+- **Trade-offs:** free-tier rate limits (per project, shown only in AI Studio; daily quota resets at
+  midnight Pacific) mean prefetch 1, and a 429 goes through the delay retry queues; an exhausted
+  daily quota ends in `parse_failed` and the resume is re-uploaded later. Logged costs are Google's
+  paid list prices (confirmed on the official pricing page on 2026-12-15:
+  `gemini-3.5-flash-lite` $0.30 input / $2.50 output per 1M tokens, output including thinking;
+  `gemini-embedding-001` $0.15 per 1M) labelled `estimated_paid_tier_cost_usd`: what production
+  would pay, not what was billed.
+
+### 2026-12-15: Phase 1 — Gemini free tier: synthetic data only, refused in production
+- **Decision:** only synthetic data ever goes through the Gemini free tier. `create_llm` and
+  `create_embedder` refuse Gemini when `ENVIRONMENT=production`.
+- **Why:** the Gemini API Additional Terms (effective 2026-03-23) say Google uses free-tier
+  ("Unpaid Services") inputs and outputs to improve its products, human reviewers may read them,
+  and "Do not submit sensitive, confidential, or personal information to the Unpaid Services".
+  Resumes are personal data.
+- **Alternatives:** a documentation-only rule (easy to break by accident); paid Gemini (no product
+  use of data, but costs money, so not needed now).
+- **Trade-off:** using paid Gemini in production later means lifting the guard deliberately.
+
+### 2026-12-15: Phase 1 — Gemini integration details
+- **`generate_content`, not the Interactions API:** Google recommends Interactions for new projects
+  but calls `generate_content` "legacy" and "fully supported", with no end date. Every field we
+  rely on (`response_json_schema`, finish reason, prompt feedback, token usage including thinking)
+  is verified in google-genai 3.9.0; the free-tier Interactions API stores requests for a day by
+  default. Migrate when `generate_content` gets a deprecation date.
+- **Stop reason before validation:** as for Anthropic, `MAX_TOKENS`, safety or other stops and a
+  blocked prompt are permanent; invalid JSON is transient. 408/409/429/5xx are transient (429
+  covers both per-minute and daily quota); other 4xx permanent. SDK retries limited to one.
+- **Schema:** nested models inlined and `default` keys dropped before sending, keeping to the
+  JSON Schema subset Google documents.
+- **Embeddings:** task type `SEMANTIC_SIMILARITY` for now (Phase 2 may move to separate
+  query/document types, which needs an interface change). Vectors are normalized in code: Google's
+  docs require it below the native 3072 dimensions. The Developer API does not support
+  `auto_truncate=False`, so input over 6,000 characters (a conservative bound for the 2,048-token
+  limit) is rejected before sending, and a response flagged truncated is a permanent error.
+  Responses carry no token counts, so embedding tokens are estimated (characters / 4) and marked
+  `embedding_tokens_estimated` in the audit entry.
+- **Tests:** the SDK uses httpx2, so tests inject an httpx2 mock transport as for the other
+  providers. google-genai reads no base-URL variable, so `core.llm.GEMINI_BASE_URL` is a test-only
+  override that points unmocked requests at a closed local port.
+
+### 2026-12-15: Phase 1 — re-embedding when the embedding model changes
+- **Decision:** vectors from different embedding models (Gemini in development, OpenAI in
+  production) are never compared. `candidates.embedding_model` records each vector's model;
+  Phase 2 matching must filter on it, and switching models means re-embedding stored candidates.
+- **Alternatives:** one model everywhere (costs money in development); a dimension or table per
+  model (schema change the MVP does not need).
+- **Trade-off:** no re-embedding job exists yet; development data is synthetic and can be
+  regenerated, so one is deferred until real data needs it.
