@@ -10,7 +10,7 @@ from conftest import Api
 from fakes import FakeEmbedder, FakeLLM, profile_from_text, run_worker_until, stages_settled
 from sqlalchemy.exc import OperationalError
 
-from hireops.core.llm import EMBEDDING_DIMENSIONS, LLMPermanentError, LLMTransientError
+from hireops.core.llm import EMBEDDING_DIMENSIONS, LLMPermanentError, LLMTransientError, Usage
 from hireops.core.pdf_text import InvalidPdfError
 from hireops.core.profile import CandidateProfile
 from hireops.db.models import DEFAULT_AGENCY_ID
@@ -21,7 +21,7 @@ from hireops.workers.broker import (
     RESUME_PARSE_DLQ,
     ResumeParseMessage,
 )
-from hireops.workers.resume_parse import ResumeParser, is_transient
+from hireops.workers.resume_parse import ResumeParser, _cost_label, is_transient
 from scripts.generate_synthetic_data import generate
 
 
@@ -237,3 +237,23 @@ def test_malformed_message_is_dead_lettered(api: Api) -> None:
 )
 def test_error_classification(exc: BaseException, transient: bool) -> None:
     assert is_transient(exc) is transient
+
+
+def _usage(label: str) -> Usage:
+    return Usage(
+        provider="p",
+        model="m",
+        input_tokens=1,
+        output_tokens=1,
+        latency_ms=1,
+        cost_usd=0.0,
+        cost_label=label,
+    )
+
+
+def test_audit_cost_is_labelled_estimated_when_any_call_is_free_tier() -> None:
+    billed, free = _usage("cost_usd"), _usage("estimated_paid_tier_cost_usd")
+
+    assert _cost_label(billed, billed) == "cost_usd"
+    assert _cost_label(free, billed) == "estimated_paid_tier_cost_usd"
+    assert _cost_label(free, free) == "estimated_paid_tier_cost_usd"

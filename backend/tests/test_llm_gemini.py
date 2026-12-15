@@ -5,6 +5,7 @@ Request and response shapes were recorded from google-genai 3.9.0 through a mock
 
 import json
 import logging
+import math
 from typing import Any
 
 import httpx2
@@ -13,12 +14,16 @@ from pydantic import SecretStr
 from test_llm import SECRET_PROMPT, FakeLangfuse, MockApi, Person, _settings, ok
 
 from hireops.core.llm import (
+    EMBEDDING_DIMENSIONS,
     FREE_TIER_COST_LABEL,
+    GEMINI_EMBEDDING_MAX_CHARS,
+    GeminiEmbeddings,
     GeminiProvider,
     LLMConfigError,
     LLMPermanentError,
     LLMTransientError,
     Tracer,
+    create_embedder,
     create_llm,
     gemini_schema,
 )
@@ -189,3 +194,101 @@ def test_gemini_llm_needs_key_and_is_refused_in_production() -> None:
 
     llm = create_llm(_settings(llm_provider="gemini", gemini_api_key=SecretStr("k")), Tracer(None))
     assert isinstance(llm, GeminiProvider) and llm.model == "gemini-3.5-flash-lite"
+
+
+# --- Embeddings ----------------------------------------------------------------------------------
+
+
+def _embedder(api: MockApi) -> GeminiEmbeddings:
+    return GeminiEmbeddings(
+        model="gemini-embedding-001", tracer=Tracer(None), api_key="k", http_client=api.client
+    )
+
+
+def _embeddings(*first_values: float, dims: int = EMBEDDING_DIMENSIONS, **extra: Any) -> dict:
+    return {"embeddings": [{"values": [v] + [0.0] * (dims - 1)} for v in first_values]} | extra
+
+
+async def test_gemini_embeddings_are_normalized_and_costed() -> None:
+    api = MockApi(
+        ok({"embeddings": [{"values": [3.0, 4.0] + [0.0] * 1534}, {"values": [2.0] * 1536}]})
+    )
+
+    result = await _embedder(api).embed(["first text", "second"], operation="t")
+
+    assert result.vectors[0][:2] == pytest.approx([0.6, 0.8])
+    assert all(math.isclose(math.hypot(*v), 1.0) for v in result.vectors)
+    # No token counts in the response: estimated from characters (16 chars // 4).
+    assert (result.usage.input_tokens, result.usage.tokens_estimated) == (4, True)
+    assert result.usage.cost_label == FREE_TIER_COST_LABEL
+    assert result.usage.cost_usd == pytest.approx(4 * 0.15 / 1e6)
+
+    request = api.requests[-1]
+    assert request.url.path.endswith("/models/gemini-embedding-001:batchEmbedContents")
+    sent = json.loads(request.content)["requests"]
+    assert [r["content"]["parts"] for r in sent] == [[{"text": "first text"}], [{"text": "second"}]]
+    assert {(r["taskType"], r["outputDimensionality"]) for r in sent} == {
+        ("SEMANTIC_SIMILARITY", EMBEDDING_DIMENSIONS)
+    }
+
+
+async def test_gemini_embeddings_use_reported_token_counts() -> None:
+    reported = {"values": [1.0] * 1536, "statistics": {"tokenCount": 7, "truncated": False}}
+    api = MockApi(ok({"embeddings": [reported]}))
+
+    result = await _embedder(api).embed(["text"], operation="t")
+
+    assert (result.usage.input_tokens, result.usage.tokens_estimated) == (7, False)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        _embeddings(1.0, dims=3),  # wrong dimensions
+        _embeddings(1.0),  # one vector for two texts
+        _embeddings(0.0, 0.0),  # zero vectors cannot be normalized
+        {  # input truncated by the API
+            "embeddings": [
+                {"values": [1.0] * 1536, "statistics": {"tokenCount": 2048, "truncated": True}}
+            ]
+            * 2
+        },
+    ],
+)
+async def test_bad_gemini_embeddings_are_permanent(body: dict) -> None:
+    with pytest.raises(LLMPermanentError):
+        await _embedder(MockApi(ok(body))).embed(["a", "b"], operation="t")
+
+
+async def test_too_long_embedding_input_is_rejected_before_sending() -> None:
+    api = MockApi(ok(_embeddings(1.0)))
+
+    with pytest.raises(LLMPermanentError, match="exceeds"):
+        await _embedder(api).embed(["x" * (GEMINI_EMBEDDING_MAX_CHARS + 1)], operation="t")
+    assert api.requests == []
+
+
+async def test_gemini_embedding_rate_limit_is_transient() -> None:
+    api = MockApi(_error(429, "RESOURCE_EXHAUSTED"))
+
+    with pytest.raises(LLMTransientError):
+        await _embedder(api).embed(["a"], operation="t")
+
+
+def test_gemini_embedder_needs_key_and_is_refused_in_production() -> None:
+    with pytest.raises(LLMConfigError, match="GEMINI_API_KEY"):
+        create_embedder(_settings(embedding_provider="gemini"), Tracer(None))
+    with pytest.raises(LLMConfigError, match="ENVIRONMENT=production"):
+        create_embedder(
+            _settings(
+                embedding_provider="gemini",
+                gemini_api_key=SecretStr("k"),
+                environment="production",
+            ),
+            Tracer(None),
+        )
+
+    embedder = create_embedder(
+        _settings(embedding_provider="gemini", gemini_api_key=SecretStr("k")), Tracer(None)
+    )
+    assert isinstance(embedder, GeminiEmbeddings) and embedder.model == "gemini-embedding-001"

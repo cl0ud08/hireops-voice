@@ -34,10 +34,13 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from hireops.core import storage
 from hireops.core.config import Settings, get_settings
 from hireops.core.llm import (
+    COST_LABEL,
+    FREE_TIER_COST_LABEL,
     EmbeddingProvider,
     LLMProvider,
     LLMTransientError,
     Tracer,
+    Usage,
     create_embedder,
     create_llm,
 )
@@ -150,7 +153,11 @@ class ResumeParser:
                 "llm_latency_ms": result.usage.latency_ms,
                 "embedding_model": embedded.usage.model,
                 "embedding_tokens": embedded.usage.input_tokens,
-                "cost_usd": _total_cost(result.usage.cost_usd, embedded.usage.cost_usd),
+                "embedding_tokens_estimated": embedded.usage.tokens_estimated,
+                # "cost_usd", or "estimated_paid_tier_cost_usd" if any call used a free tier.
+                _cost_label(result.usage, embedded.usage): _total_cost(
+                    result.usage.cost_usd, embedded.usage.cost_usd
+                ),
             },
         )
         return await self._store(msg, parsed)
@@ -207,6 +214,11 @@ class ResumeParser:
                     "attempts": attempt,
                 },
             )
+
+
+def _cost_label(*usages: Usage) -> str:
+    labels = {usage.cost_label for usage in usages}
+    return FREE_TIER_COST_LABEL if FREE_TIER_COST_LABEL in labels else COST_LABEL
 
 
 def _total_cost(*costs: float | None) -> float | None:

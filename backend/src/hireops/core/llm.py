@@ -13,6 +13,7 @@ LLMPermanentError (the same input will fail again), so callers never import an S
 import functools
 import json
 import logging
+import math
 import time
 from contextlib import AbstractContextManager, nullcontext
 from types import TracebackType
@@ -589,6 +590,87 @@ class OpenAIEmbeddings:
         return EmbeddingResult(vectors=vectors, usage=usage)
 
 
+# gemini-embedding-001 accepts up to 2,048 tokens. Its responses carry no token counts, so
+# input is capped by characters (about 3 per token, conservative for English) instead of
+# spending a countTokens request per text against free-tier limits. The Gemini Developer API
+# does not support auto_truncate=False, so this cap is what prevents silent truncation.
+GEMINI_EMBEDDING_MAX_CHARS = 6_000
+GEMINI_EMBEDDING_TASK = "SEMANTIC_SIMILARITY"  # Phase 2 may move to RETRIEVAL_QUERY/DOCUMENT
+
+
+def _unit(vector: list[float]) -> list[float]:
+    norm = math.sqrt(sum(x * x for x in vector))
+    if norm == 0:
+        raise LLMPermanentError("zero embedding vector")
+    return [x / norm for x in vector]
+
+
+class GeminiEmbeddings:
+    """gemini-embedding-001 at 1536 dimensions, normalized here: Google's docs say vectors
+    below the native 3072 dimensions must be normalized by the caller."""
+
+    name = "gemini"
+
+    def __init__(
+        self,
+        *,
+        model: str,
+        tracer: Tracer,
+        api_key: str,
+        timeout_seconds: float = 60.0,
+        http_client: httpx2.AsyncClient | None = None,
+    ) -> None:
+        self.model = model
+        self._tracer = tracer
+        self._client = _gemini_client(api_key, timeout_seconds, http_client)
+
+    async def embed(self, texts: list[str], *, operation: str) -> EmbeddingResult:
+        if not texts:
+            raise ValueError("texts must not be empty")
+        longest = max(len(text) for text in texts)
+        if longest > GEMINI_EMBEDDING_MAX_CHARS:
+            raise LLMPermanentError(
+                f"embedding input of {longest} characters exceeds {GEMINI_EMBEDDING_MAX_CHARS}"
+            )
+        config = genai_types.EmbedContentConfig(
+            task_type=GEMINI_EMBEDDING_TASK, output_dimensionality=EMBEDDING_DIMENSIONS
+        )
+        with _Call(
+            self._tracer,
+            operation=operation,
+            provider=self.name,
+            model=self.model,
+            input={"texts": len(texts)},  # embeddings inputs are not traced
+        ) as call:
+            response = await self._client.aio.models.embed_content(
+                model=self.model, contents=texts, config=config
+            )
+            embeddings = response.embeddings or []
+            if response.truncated or any(
+                e.statistics and e.statistics.truncated for e in embeddings
+            ):
+                raise LLMPermanentError("embedding input was truncated")
+            if len(embeddings) != len(texts) or any(
+                len(e.values or []) != EMBEDDING_DIMENSIONS for e in embeddings
+            ):
+                raise LLMPermanentError(f"expected {len(texts)} vectors of {EMBEDDING_DIMENSIONS}")
+            vectors = [_unit(e.values or []) for e in embeddings]
+            counts = [e.statistics.token_count if e.statistics else None for e in embeddings]
+            reported = all(count is not None for count in counts)
+            usage = call.finish(
+                output={"vectors": len(vectors), "dimensions": EMBEDDING_DIMENSIONS},
+                input_tokens=(
+                    int(sum(c for c in counts if c is not None))
+                    if reported
+                    else sum(len(t) for t in texts) // 4
+                ),
+                output_tokens=0,
+                free_tier=True,
+                tokens_estimated=not reported,
+            )
+        return EmbeddingResult(vectors=vectors, usage=usage)
+
+
 # --- Factories -----------------------------------------------------------------------------------
 
 
@@ -638,6 +720,13 @@ def create_llm(settings: Settings, tracer: Tracer) -> LLMProvider:
 
 
 def create_embedder(settings: Settings, tracer: Tracer) -> EmbeddingProvider:
+    if settings.embedding_provider == "gemini":
+        return GeminiEmbeddings(
+            model=settings.gemini_embedding_model,
+            tracer=tracer,
+            api_key=_gemini_key(settings, "EMBEDDING_PROVIDER"),
+            timeout_seconds=settings.llm_timeout_seconds,
+        )
     if settings.openai_api_key is None:
         raise LLMConfigError("embeddings require OPENAI_API_KEY")
     return OpenAIEmbeddings(
