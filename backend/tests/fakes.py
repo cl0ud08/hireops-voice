@@ -12,6 +12,14 @@ from pydantic import BaseModel
 from hireops.core.config import Settings
 from hireops.core.llm import EMBEDDING_DIMENSIONS, EmbeddingResult, LLMResult, Usage
 from hireops.core.profile import CandidateProfile
+from hireops.core.scoring import (
+    REPAIR_OPERATION,
+    REQUIREMENTS_OPERATION,
+    SCORING_OPERATION,
+    ExtractedRequirements,
+    RequirementVerdict,
+    Verdicts,
+)
 from hireops.workers.resume_parse import run
 
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
@@ -133,3 +141,81 @@ def stages_settled(application_ids: list[str]) -> Callable[[asyncpg.Connection],
         return waiting == 0
 
     return done
+
+
+# --- scoring -----------------------------------------------------------------------------------
+
+REQUIREMENT_LINE = re.compile(r"^(R\d+) \[(must|nice)\] (.+)$", re.MULTILINE)
+
+
+def prompt_requirements(user: str) -> list[tuple[str, str]]:
+    """(id, text) for each requirement listed in a scoring or repair prompt."""
+    head = user.split("<resume>", 1)[0]
+    return [(rid, text.split(":", 1)[0]) for rid, _, text in REQUIREMENT_LINE.findall(head)]
+
+
+def prompt_resume(user: str) -> str:
+    return user.split("<resume>\n", 1)[1].rsplit("\n</resume>", 1)[0]
+
+
+def honest_verdicts(user: str) -> Verdicts:
+    """met, quoting the resume line, when the requirement's text occurs in it; else not_met."""
+    lines = [line.strip() for line in prompt_resume(user).splitlines() if line.strip()]
+    verdicts = []
+    for rid, text in prompt_requirements(user):
+        hits = [line for line in lines if text.lower() in line.lower()]
+        verdicts.append(
+            RequirementVerdict(
+                requirement_id=rid,
+                verdict="met" if hits else "not_met",
+                evidence=hits[:1],
+                reason="found" if hits else "absent",
+            )
+        )
+    return Verdicts(verdicts=verdicts)
+
+
+def no_extra_requirements(user: str) -> ExtractedRequirements:
+    return ExtractedRequirements()
+
+
+class ScriptedLLM:
+    """Routes by operation to `handlers[operation](user_prompt)`; records every call.
+
+    A handler may return an Exception to raise. Unlisted operations fail the test.
+    """
+
+    name = "fake"
+    model = "fake-llm"
+
+    def __init__(self, handlers: dict[str, Callable[[str], BaseModel | Exception]]) -> None:
+        self._handlers = handlers
+        self.calls: list[tuple[str, str]] = []
+
+    async def structured[T: BaseModel](
+        self, *, system: str, user: str, schema: type[T], operation: str
+    ) -> LLMResult[T]:
+        self.calls.append((operation, user))
+        answer = self._handlers[operation](user)
+        if isinstance(answer, Exception):
+            raise answer
+        assert isinstance(answer, schema), (operation, type(answer))
+        return LLMResult[schema](output=answer, usage=_usage(self.model, len(user) // 4, 100))
+
+
+Handler = Callable[[str], BaseModel | Exception]
+
+
+def scoring_llm(
+    *,
+    requirements: Handler = no_extra_requirements,
+    verdicts: Handler = honest_verdicts,
+    repair: Handler = honest_verdicts,
+) -> ScriptedLLM:
+    return ScriptedLLM(
+        {
+            REQUIREMENTS_OPERATION: requirements,
+            SCORING_OPERATION: verdicts,
+            REPAIR_OPERATION: repair,
+        }
+    )
