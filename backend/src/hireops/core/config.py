@@ -52,6 +52,8 @@ class Settings(BaseSettings):
     rabbitmq_prefix: str = ""
     # Delay before each retry of a failed resume.parse; total attempts = 1 + len(delays).
     resume_parse_retry_delays_ms: list[int] = Field(default=[10_000, 60_000], min_length=1)
+    # Messages the resume.parse worker processes concurrently (bounded for LLM rate limits).
+    worker_prefetch: int = Field(default=4, gt=0)
 
 
 @lru_cache

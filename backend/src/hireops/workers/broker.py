@@ -3,7 +3,9 @@
 Topology (all durable quorum queues, on one direct exchange):
 
     exchange `hireops`
-      resume.parse                    -> queue resume.parse            (the worker consumes this)
+      resume.parse                    -> queue resume.parse            (the worker consumes this;
+                                         rejected or over-delivered messages dead-letter to the
+                                         DLQ instead of being dropped)
       resume.parse.retry.<delay>ms    -> queue resume.parse.retry.<delay>ms
                                          (message TTL = delay, then dead-lettered back to
                                           `resume.parse`: a delayed retry without plugins)
@@ -11,7 +13,8 @@ Topology (all durable quorum queues, on one direct exchange):
                                                                          in the management UI)
 
 Retry queues are named after their delay because RabbitMQ refuses to redeclare a queue with
-different arguments: changing RESUME_PARSE_RETRY_DELAYS_MS simply creates new queues.
+different arguments: changing RESUME_PARSE_RETRY_DELAYS_MS simply creates new queues. (Changing
+the arguments of an existing queue means deleting it first; production would use policies.)
 `prefix` namespaces every name (tests use a unique prefix so they never share queues).
 """
 
@@ -77,7 +80,13 @@ async def declare(channel: AbstractChannel, topology: Topology) -> None:
         )
         await declared.bind(exchange, routing_key)
 
-    await queue(RESUME_PARSE)
+    await queue(
+        RESUME_PARSE,
+        **{
+            "x-dead-letter-exchange": topology.exchange,
+            "x-dead-letter-routing-key": RESUME_PARSE_DLQ,
+        },
+    )
     for attempt, delay in enumerate(topology.retry_delays_ms, start=1):
         await queue(
             topology.retry_key(attempt),
