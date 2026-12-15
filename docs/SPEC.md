@@ -1,0 +1,167 @@
+# HireOps Voice — Product & Technical Spec
+
+> **Document precedence:** SPEC.md (product source of truth) > CLAUDE.md (engineering rules) >
+> PROMPTS.md (execution instructions). If they disagree, flag the contradiction — never resolve it silently.
+
+## 1. Problem
+Recruitment agencies spend most of a recruiter's day on resume screening and first-round phone
+screens. HireOps automates the pipeline end to end while a recruiter explicitly approves every
+external action.
+
+**Success metrics (measured in eval reports, README and REPORT):**
+- Screening agreement with human labels: precision@5 on 100 labeled resume–JD pairs
+- Time per candidate: manual baseline vs HireOps
+- Voice: p50/p95 turn latency (end of user speech → first audio byte) and interruption (barge-in) handling success rate
+- Cost per candidate (LLM + embeddings + STT + TTS + telephony)
+
+## 2. User flow
+1. Recruiter (authenticated) creates a Job: title, JD text, must-haves, nice-to-haves, screening questions.
+2. Applications arrive (upload endpoint) → queued.
+3. Worker parses resume PDF → structured `CandidateProfile` (LLM structured output) + embedding.
+4. Scoring agent scores each requirement with verbatim evidence quotes → overall score + rationale.
+5. Shortlist posted to Slack → **recruiter approves the outbound screening call**.
+6. Voice screening call (Exotel). Recording is **off by default**; enabled only after the candidate gives
+   explicit consent, which is stored with timestamp and audit entry. Candidate can ask for a human.
+7. Transcript → `Scorecard` → **recruiter approves** → scorecard written to ATS via MCP.
+8. Agent proposes interview slots → **recruiter approves booking** → Google Calendar event created →
+   **recruiter approves message** → WhatsApp confirmation sent.
+9. Dashboard (authenticated) shows pipeline, candidate detail, transcript, scorecard, metrics.
+
+**Rule:** every external side effect — outbound calls, ATS writes, calendar bookings, WhatsApp
+messages, any external communication — requires explicit recruiter approval. There is no production
+auto-approve. Mocked approvals are allowed only in automated tests.
+
+## 3. Data model (Postgres)
+Tables are created **in the phase that first needs them**, via reversible, tested Alembic migrations.
+Phase 0 creates no domain tables.
+
+Tenant-ready: domain tables carry `agency_id`. The MVP runs a single agency; multi-agency onboarding,
+subscriptions and billing are out of scope.
+
+- `agencies` (id, name, created_at)
+- `users` (id, agency_id, email, password_hash, role, is_active, created_at)
+- `jobs` (id, agency_id, title, jd_text, must_haves jsonb, nice_to_haves jsonb, screening_questions jsonb, created_by, created_at)
+- `candidates` (id, agency_id, name, email, phone, resume_url, profile jsonb, embedding vector(1536), embedding_model, created_at)
+- `applications` (id, agency_id, job_id, candidate_id, stage, score float, rationale jsonb, created_at, updated_at)
+  - `stage` stored as text with a check constraint (easier to evolve than a Postgres enum)
+- `approvals` (id, agency_id, application_id, action, status, requested_at, decided_by, decided_at, slack_ts)
+- `calls` (id, agency_id, application_id, provider, status, started_at, ended_at, transcript jsonb,
+  turn_latencies_ms int[], cost_inr numeric, recording_enabled bool default false, recording_url,
+  consent_status, consent_at, consent_method)
+- `scorecards` (id, agency_id, application_id, items jsonb, overall, recommendation, created_at)
+- `interviews` (id, agency_id, application_id, gcal_event_id, start_at, whatsapp_status)
+- `audit_log` (id, agency_id, actor, action, payload jsonb, created_at)
+
+**Embeddings:** OpenAI `text-embedding-3-small`, 1536 dimensions. Changing the embedding model
+requires re-embedding all stored vectors (the `embedding_model` column records which model produced each).
+
+## 4. Components
+
+### Infrastructure dependencies (purpose)
+| Dependency | Purpose |
+|---|---|
+| Postgres 16 + pgvector | System of record, vector search, LangGraph checkpoints |
+| RabbitMQ | Background job processing only (parsing, scoring, call post-processing) |
+| Redis | Caching, rate limiting, temporary state, distributed coordination (locks) |
+| Langfuse Cloud | LLM tracing, cost and latency. Configurable so self-hosting can be added later; not in local Docker Compose |
+| S3 (local filesystem in dev) | Resume and recording storage |
+
+### Providers (configurable, behind thin interfaces)
+- **LLM:** Anthropic primary, OpenAI alternative — all calls via `core/llm.py`
+- **Embeddings:** OpenAI `text-embedding-3-small`
+- **Telephony:** Exotel first (India), interface allows Twilio later
+
+### Services
+- **API (FastAPI):** auth, jobs, application upload, approvals (Slack callback), call webhooks, metrics.
+  Slack requests verified with the signing secret.
+- **Workers (RabbitMQ):** `resume.parse`, `application.score`, `call.postprocess`. Retries + dead-letter queue.
+- **Agent (LangGraph), graph `screening_pipeline`:**
+  `load_context → extract_requirements → score_requirements → aggregate
+  → request_approval(call) → place_call → [voice] → build_scorecard
+  → request_approval(ats_write) → write_ats (MCP)
+  → propose_slots → request_approval(booking) → book_interview
+  → request_approval(message) → notify_whatsapp`.
+  Postgres checkpointer so runs survive restarts.
+- **MCP ATS server:** tools `list_jobs`, `get_application`, `update_stage`, `add_scorecard`, `add_note`.
+  The "ATS" is the HireOps database exposed through MCP. Typed inputs, validation, audit logging.
+- **Voice bot (Pipecat):** WebRTC transport in dev, Exotel for phone → VAD → STT → LLM → TTS.
+  Per-turn latency logged. Consent prompt before any recording. Hinglish mode via config.
+- **Auth & authorization:** one agency, multiple recruiter accounts with roles. Dashboard, approval
+  and API endpoints are protected. Important actions written to `audit_log`.
+- **Web (Next.js):** login, pipeline board, candidate page, metrics page.
+
+### Compliance (review required before deployment)
+Candidate consent to calls/recording, data retention and deletion, and applicable Indian privacy
+(DPDP Act 2023) and telecom (TRAI) rules must be reviewed before any real deployment. Technical
+implementation alone does not establish legal compliance.
+
+## 5. Build plan — three shippable slices
+
+### Slice 1 — Screening MVP (target: weeks 1–3, then put on resume and start applying)
+**Phase 0 — Foundation**
+- `uv` project in `backend/`, ruff, pytest, pre-commit, `.gitignore`
+- `infra/docker-compose.yml`: Postgres 16 + pgvector, Redis, RabbitMQ (no Langfuse — Cloud is used)
+- FastAPI app with `/health`; config via pydantic-settings; `.env.example`
+- Alembic with a minimal baseline migration (enables the `vector` extension; no domain tables)
+- GitHub Actions workflow on every PR: ruff, pytest (with Postgres/Redis/RabbitMQ service containers)
+
+Acceptance criteria:
+- ✅ `docker compose -f infra/docker-compose.yml up -d` starts all three services healthy
+- ✅ `alembic upgrade head` then `alembic downgrade base` both succeed; a test covers this
+- ✅ `GET /health` returns 200 with per-dependency status when Postgres, Redis and RabbitMQ are reachable,
+  and 503 naming the failed dependency when any is down; both cases tested
+- ✅ `ruff check` and `ruff format --check` pass
+- ✅ `pytest` passes locally and in GitHub Actions on a pull request
+- ✅ No secrets in the repo; `.gitignore` covers `.env`, secrets, resumes, recordings, generated data, build artifacts
+
+**Phase 1 — Intake & parsing**
+- Tables: `agencies`, `jobs`, `candidates`, `applications`, `audit_log` (single seeded agency until Phase 4)
+- 30 synthetic resumes + 5 JDs generated into `data/` (git-ignored; generator script committed)
+- Upload endpoint → storage → publish `resume.parse` → worker: PDF text → LLM `CandidateProfile` → save + embedding
+- ✅ 30 resumes parsed; failures retried, then dead-lettered
+
+**Phase 2 — Scoring agent + evals**
+- LangGraph scoring with per-requirement verbatim evidence quotes (validated against resume text)
+- Eval set: 100 resume–JD pairs labeled by the developer (start 30, grow to 100)
+- Deterministic eval tests (run on every PR); LLM evals run manually or on a schedule
+- Reports: precision@5, rank correlation vs labels, latency, cost per candidate → `evals/results/`
+- ✅ Eval report generated; deterministic eval tests in CI
+
+**Phase 3 — Slack approval**
+- Table: `approvals`. LangGraph `interrupt()` → Slack Approve/Reject → callback resumes graph
+- ✅ Server killed mid-wait, restarted, approval still resumes correctly
+- **Slice 1 ship:** deployed demo, README with eval table, on resume
+
+### Slice 2 — Platform (target: weeks 4–5)
+**Phase 4 — Auth & roles**
+- Table: `users`. Login, protected endpoints, role checks, audit entries for approvals and writes
+- ✅ Unauthenticated and wrong-role requests rejected (tested)
+
+**Phase 5 — MCP ATS server**
+- Table: `scorecards`. FastMCP server with the 5 tools; agent consumes via MCP; writes gated by approval
+- ✅ Tested with MCP Inspector and from the agent; every write audit-logged
+
+**Phase 6 — Dashboard**
+- Next.js: login, pipeline board, candidate detail (profile, evidence, approvals), metrics
+- ✅ Usable by someone who isn't the developer
+
+### Slice 3 — Voice & scheduling (target: weeks 6–9)
+**Phase 7 — Voice screening**
+- 7a: Pipecat bot in browser (WebRTC), job's screening questions, barge-in, human-handoff intent
+- 7b: Table: `calls`. Exotel outbound calls behind a telephony interface, triggered after approval
+- 7c: Consent flow (recording off until consent), transcript → Scorecard → approval → ATS; Hinglish mode
+- ✅ 20 scripted test calls: p50/p95 turn latency, interruption handling success, cost per call
+
+**Phase 8 — Scheduling & WhatsApp**
+- Table: `interviews`. Google Calendar OAuth, propose 3 slots, book after approval; WhatsApp template after approval
+- ✅ End-to-end: upload → approved, booked interview → approved WhatsApp sent
+
+**Phase 9 — Ship**
+- AWS (EC2 + Docker Compose, S3), HTTPS, secrets via environment, DB backups, Langfuse Cloud tracing
+- README (architecture diagram, eval table, trade-offs), `docs/REPORT.md`, 90-second demo video
+- Compliance review checklist completed
+
+## 6. Open decisions (must be resolved before the named phase)
+- **Before Phase 4:** auth method (proposed: FastAPI-issued JWT in httpOnly cookie) and role set (proposed: `admin`, `recruiter`)
+- **Before Phase 7b:** confirm Pipecat's current Exotel support in official docs; if absent, decide on a custom serializer or temporary Twilio use
+- **Before Phase 2:** confirm definition of "deterministic eval" (proposed: non-LLM checks such as evidence-quote validation and schema checks, plus recorded LLM fixtures)

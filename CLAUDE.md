@@ -1,0 +1,67 @@
+# HireOps Voice — Claude Code project memory
+
+## Documents and precedence
+- `docs/SPEC.md` — product source of truth (scope, flows, data model, phases, acceptance criteria)
+- `CLAUDE.md` (this file) — engineering rules
+- `docs/PROMPTS.md` — execution instructions per phase
+- `docs/DECISIONS.md` — decision log; append an entry for every non-trivial choice
+Precedence: SPEC.md > CLAUDE.md > PROMPTS.md. If they disagree, stop and flag it. Never resolve silently.
+
+## What this project is
+An AI recruiting agent for a recruitment agency: resume intake and parsing, evidence-based scoring,
+recruiter approval in Slack, voice screening calls, scorecards written to the ATS via MCP, and
+interview booking with WhatsApp confirmation. Built in three shippable slices (see SPEC §5).
+
+## Stack
+- Python 3.12 with `uv`. FastAPI, Pydantic v2, SQLAlchemy 2.0 async, Alembic
+- Postgres 16 + pgvector — system of record, vectors, LangGraph checkpoints
+- RabbitMQ (aio-pika) — background jobs only
+- Redis — caching, rate limiting, temporary state, locks
+- LangGraph — agent, `interrupt()` for approvals, Postgres checkpointer
+- LLM: Anthropic primary, OpenAI alternative. Embeddings: OpenAI `text-embedding-3-small` (1536 dims)
+- Langfuse Cloud for tracing (configurable; not in Docker Compose)
+- MCP: official `mcp` Python SDK (FastMCP)
+- Voice: Pipecat; telephony Exotel first, Twilio possible later
+- Slack (Bolt), Google Calendar, WhatsApp Cloud API
+- Next.js (App Router) + TypeScript + Tailwind in `web/`
+- Docker Compose locally; AWS EC2 + S3 for deploy; GitHub Actions CI
+
+## Repo layout (target — create directories only in the phase that needs them)
+```
+backend/src/hireops/  api/ core/ db/ agent/ workers/ integrations/ mcp_ats/ voice/
+backend/tests/
+evals/                datasets, runners, results/
+web/                  Next.js dashboard
+infra/                docker-compose.yml, Dockerfiles
+docs/                 SPEC.md, DECISIONS.md, PROMPTS.md, REPORT.md
+```
+
+## Commands
+### Implemented
+- (none yet — update this list as each command starts working)
+
+### Planned (do not assume these work until moved to Implemented)
+- `docker compose -f infra/docker-compose.yml up -d`
+- `uv run --project backend alembic -c backend/alembic.ini upgrade head`
+- `uv run --project backend pytest backend/tests`
+- `uv run --project backend fastapi dev backend/src/hireops/api/main.py`
+- `uv run --project backend python -m evals.run --suite scoring` (run from repo root)
+- `cd web && npm run dev`
+
+## Engineering rules
+- Work one phase / one feature at a time. Plan first; wait for approval before large changes.
+- Before using any third-party SDK API (Pipecat, LangGraph, MCP, Langfuse, Exotel, Slack, Google, WhatsApp),
+  check the current official documentation. These libraries change quickly.
+- Tests with every feature. Run ruff and pytest before saying "done".
+- Migrations: one per phase, reversible where practical, and tested (upgrade + downgrade).
+- Every LLM output that feeds code is a Pydantic model (structured output). No string parsing.
+- Every LLM and embedding call goes through `core/llm.py` (traced, cost and latency logged).
+- **Approvals:** every external side effect (outbound call, ATS write, calendar booking, WhatsApp,
+  any external communication) requires explicit recruiter approval. No auto-approve in production code.
+  Approval may be mocked only inside automated tests.
+- **Consent:** call recording is off by default and enabled only after recorded candidate consent.
+- Secrets only from environment via `core/config.py`. Never hardcode or commit secrets.
+- Only synthetic candidate data in `data/` and `evals/`. Never commit real resumes or recordings.
+- Provider interfaces only where agreed: LLM, embeddings, telephony. No other speculative abstractions.
+- Keep it an MVP: do not add features outside SPEC.md. If something seems missing, flag it.
+- After each feature, add a `docs/DECISIONS.md` entry (what, why, alternatives, trade-off).
