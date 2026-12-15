@@ -266,3 +266,14 @@ One entry per non-trivial choice. Rewrite in your own words over time: these are
   commit (the scorer could see the application before it is `parsed` and skip it for good).
 - **Trade-off:** a rare duplicate scoring message can cost one extra LLM call; only one result
   is stored.
+
+### 2026-12-15: Phase 2 — keyword baseline in the eval report
+- **Decision:** a deterministic, no-LLM scorer (`evals/baseline.py`): per recruiter requirement,
+  1 if the term is in a work-experience bullet, 0.5 if only in skills or profile, 0 if missing;
+  same weights as the LLM scorer (must 2, nice 1). The report shows its precision@5 and Spearman
+  beside the LLM's, on the same pairs and labels, labelled "keyword baseline".
+- **Why:** the LLM scorer's numbers mean little without a floor; if a keyword match ranks as
+  well, the LLM cost and latency are not buying ranking quality.
+- **Alternatives:** embedding similarity as the baseline (needs embedding calls; less transparent).
+- **Trade-off:** it relies on the synthetic layouts' section headings; it is an eval tool only,
+  never used for real scoring. It reads labels and never writes them (tested).

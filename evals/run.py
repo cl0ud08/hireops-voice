@@ -28,6 +28,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from evals.baseline import score_pairs
 from evals.dataset import EVALS_DIR, LABELS_PATH, PAIRS_PATH, Pair, load_labels, load_pairs
 from evals.metrics import INDICATIVE_BELOW, Scored, percentile, ranking_report
 from hireops.agent.scoring import JobInput, extract_requirements, score_application
@@ -177,9 +178,17 @@ def _usage(raw: dict[str, Any]) -> Usage:
 
 
 def build_report(
-    state: dict[str, Any], labels: dict[str, int], *, date: str
+    state: dict[str, Any],
+    labels: dict[str, int],
+    *,
+    date: str,
+    baseline: dict[str, float] | None = None,
 ) -> tuple[str, dict[str, Any]]:
-    """Markdown and JSON reports for the labeled pairs in `state`. Pure: no I/O."""
+    """Markdown and JSON reports for the labeled pairs in `state`. Pure: no I/O.
+
+    `baseline` (pair id -> keyword baseline score) adds the keyword baseline's metrics,
+    computed on exactly the pairs the LLM scored, so the two are comparable.
+    """
     results = {pid: r for pid, r in state["results"].items() if pid in labels}
     ok = {pid: r for pid, r in results.items() if r["status"] == "ok"}
     failed = {pid: r for pid, r in results.items() if r["status"] != "ok"}
@@ -283,7 +292,28 @@ def build_report(
         "evidence_quotes": dict(sorted(quotes.items())),
         "verdicts": dict(sorted(verdicts.items())),
         "failures": {pid: r["error"] for pid, r in sorted(failed.items())},
+        "keyword_baseline": None,
     }
+    if baseline is not None:
+        compared = {pid: baseline[pid] for pid in ok if pid in baseline}
+        base = ranking_report(
+            [Scored(pid, ok[pid]["jd"], labels[pid], s) for pid, s in sorted(compared.items())]
+        )
+        data["keyword_baseline"] = {
+            "pairs": len(compared),
+            "precision_at_5": {
+                "mean": base.mean_precision,
+                "indicative_only": base.indicative_only,
+                "per_jd": {
+                    jd: {"value": p.value, "k": p.k, "relevant_in_top": p.relevant_in_top}
+                    for jd, (p, _) in base.per_jd.items()
+                },
+            },
+            "spearman": {
+                "pooled": base.pooled_spearman,
+                "per_jd": {jd: rho for jd, (_, rho) in base.per_jd.items()},
+            },
+        }
     return render_markdown(data, estimated), data
 
 
@@ -359,6 +389,32 @@ def render_markdown(data: dict[str, Any], estimated: bool) -> str:
         f"- Verdicts: {', '.join(f'{k} {v}' for k, v in data['verdicts'].items()) or 'none'}",
         "- Every stored quote appears verbatim in the resume text (validated in code).",
     ]
+    base = data.get("keyword_baseline")
+    if base:
+        bp, brho = base["precision_at_5"], base["spearman"]
+        lines += [
+            "",
+            "## LLM scorer vs keyword baseline",
+            "",
+            "Keyword baseline (no LLM): 1 per must-have found in a work-experience bullet, "
+            "0.5 if only in skills or profile, 0 if missing; same weights as the LLM scorer "
+            f"(evals/baseline.py). Same {base['pairs']} pairs, same labels."
+            + (" Precision@5 is indicative only." if bp["indicative_only"] else ""),
+            "",
+            "| JD | LLM precision@k | keyword baseline precision@k "
+            "| LLM Spearman | keyword baseline Spearman |",
+            "|---|---|---|---|---|",
+        ]
+        for jd, p in p5["per_jd"].items():
+            b = bp["per_jd"].get(jd, {"value": None})
+            lines.append(
+                f"| {Path(jd).stem} | {_fmt(p['value'])} | {_fmt(b['value'])} | "
+                f"{_fmt(rho['per_jd'][jd])} | {_fmt(brho['per_jd'].get(jd))} |"
+            )
+        lines.append(
+            f"| **mean / pooled** | **{_fmt(p5['mean'])}** | **{_fmt(bp['mean'])}** | "
+            f"**{_fmt(rho['pooled'])}** | **{_fmt(brho['pooled'])}** |"
+        )
     if data["failures"]:
         lines += ["", "## Failures", ""]
         lines += [f"- `{pid}`: {err}" for pid, err in data["failures"].items()]
@@ -438,7 +494,12 @@ async def main_async(args: argparse.Namespace) -> None:
     finally:
         if tracer is not None:
             tracer.shutdown()
-    markdown, data = build_report(state, labels, date=datetime.now(UTC).date().isoformat())
+    markdown, data = build_report(
+        state,
+        labels,
+        date=datetime.now(UTC).date().isoformat(),
+        baseline=score_pairs(pairs, args.data),
+    )
     print(markdown)
     if not args.replay:  # a replay reproduces a committed report; it never overwrites one
         print(f"report: {write_report(markdown, data, args.out)} (+ .json)")

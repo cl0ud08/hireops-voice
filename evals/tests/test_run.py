@@ -129,3 +129,23 @@ def test_cli_refuses_a_billed_provider(monkeypatch: pytest.MonkeyPatch, tmp_path
 def test_cli_needs_labels(tmp_path: Path) -> None:
     with pytest.raises(SystemExit, match="no labeled pairs"):
         run.main(["--suite", "scoring", "--labels", str(tmp_path / "none.jsonl")])
+
+
+async def test_report_puts_the_keyword_baseline_beside_the_llm(data_dir: Path) -> None:
+    from evals.baseline import score_pairs
+
+    state = await run_suite(
+        PAIRS, data_dir=data_dir, llm=HonestLLM(), state=new_state("fake-model", "fake")
+    )
+    labels = _labels()
+
+    markdown, data = build_report(
+        state, labels, date="2026-12-15", baseline=score_pairs(PAIRS, data_dir)
+    )
+
+    assert "## LLM scorer vs keyword baseline" in markdown
+    assert "keyword baseline precision@k" in markdown and "keyword baseline Spearman" in markdown
+    base = data["keyword_baseline"]
+    assert base["pairs"] == 10
+    assert set(base["precision_at_5"]["per_jd"]) == set(data["precision_at_5"]["per_jd"])
+    assert build_report(state, labels, date="2026-12-15")[1]["keyword_baseline"] is None
