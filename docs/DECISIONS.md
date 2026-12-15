@@ -172,3 +172,59 @@ One entry per non-trivial choice. Rewrite in your own words over time: these are
   model (schema change the MVP does not need).
 - **Trade-off:** no re-embedding job exists yet; development data is synthetic and can be
   regenerated, so one is deferred until real data needs it.
+
+### 2026-12-15: Phase 1 — queue topology and retry policy (draft)
+- **Decision:** one direct exchange; quorum queues `resume.parse`, `resume.parse.retry.<delay>ms`
+  (message TTL, then dead-lettered back to `resume.parse`) and `resume.parse.dlq`. Delays come
+  from `RESUME_PARSE_RETRY_DELAYS_MS` (default 10 s, 60 s); attempts = 1 + number of delays, counted
+  in an `x-attempt` header. The main queue dead-letters rejected messages (malformed bodies, or a
+  failure while routing a failure) to the DLQ. Publishes use confirms and `mandatory`.
+- **Why:** delayed retries without the delayed-message plugin; nothing is lost silently.
+- **Alternatives:** the delayed-message exchange plugin (extra plugin to install); requeue with
+  immediate redelivery (hammers a rate-limited provider); SDK-only retries (lost on worker restart).
+- **Trade-off:** queue arguments cannot change in place, so retry queues are named by delay;
+  changing the main queue's arguments means deleting it once (done locally when the DLX was added).
+
+### 2026-12-15: Phase 1 — failure classification and idempotency (draft)
+- **Decision:** transient (LLM timeouts, connection errors, 408/409/429/5xx, malformed structured
+  output, database or storage I/O) goes to the next retry queue; permanent (invalid, empty,
+  image-only or over-long PDFs, refusals and safety blocks, truncated output, other 4xx, an empty
+  profile, anything unexpected) and exhausted retries set `parse_failed`, write a
+  `resume.parse_failed` audit entry (error type, attempts; no resume content) and go to the DLQ.
+  Messages are acked only after the outcome is stored or re-published. The worker skips any
+  application not in stage `received`, and re-checks the stage under a row lock before writing.
+- **Why:** retrying a permanent error wastes quota and delays the failure signal; at-least-once
+  delivery needs idempotent processing.
+- **Trade-off:** a duplicate delivery racing the first can cost one extra LLM call; the row lock
+  keeps the stored result single.
+
+### 2026-12-15: Phase 1 — storage, PDF text and `resume_text` (draft)
+- **Decision:** resumes are stored under `resumes/<agency_id>/<random>.pdf` (never the uploaded file
+  name) with atomic writes; keys that escape the storage root are rejected. Text extraction uses
+  pypdf, at most 20 pages and 50,000 characters, and never truncates: over-limit, encrypted, invalid
+  or text-free PDFs fail permanently (no OCR in the MVP). The extracted text is stored in
+  `candidates.resume_text` (SPEC §3 amended) so Phase 2 can check evidence quotes against it.
+- **Alternatives:** re-extract text in Phase 2 (two extractions can disagree); OCR (more machinery).
+- **Trade-off:** scanned resumes are rejected until OCR is added.
+
+### 2026-12-15: Phase 1 — `core/llm.py` design (draft)
+- **Decision:** one module behind the LLM and embedding interfaces. Default LLM
+  `claude-haiku-5-5` at low effort, configurable. Structured output is checked for stop reasons
+  (refusal, truncation, safety) before validation, so those are permanent rather than retried. SDK
+  retries are limited to one, as the queue handles longer outages. Each call is traced in Langfuse
+  (when keys are set) and logged with tokens, latency and cost; prompts and outputs never appear in
+  logs. Costs come from a list-price table; unknown models log no cost.
+- **Tests:** the anthropic, openai and google-genai SDKs send requests through httpx2, which httpx
+  mocking libraries cannot intercept, so tests inject an httpx2 mock transport. A suite-wide guard
+  points every SDK at a closed local port and removes provider keys, so an unmocked call fails
+  locally instead of reaching a paid API.
+- **Trade-off:** the price table needs updating when list prices change.
+
+### 2026-12-15: Phase 1 — synthetic data generator (draft)
+- **Decision:** `backend/scripts/generate_synthetic_data.py` writes 30 resumes (Indian names and
+  cities via Faker en_IN, four layouts: classic, two-column, table, minimal), 5 JDs as `POST /jobs`
+  bodies, 4 bad files and a `manifest.json` with the ground truth, into git-ignored `data/`.
+  Deterministic: the same seed gives byte-identical files.
+- **Known gap:** the manifest records a summary for every resume, but the table layout does not
+  print one, and some layouts end highlights with a full stop. Evaluations must compare against what
+  the PDF contains; fix the manifest before Phase 2 evals rely on it.

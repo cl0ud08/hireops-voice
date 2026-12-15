@@ -46,7 +46,12 @@ Run from the repo root. First time: `cp .env.example .env`.
 - `uv run --project backend pytest backend/tests` (needs the compose services; uses a `<db>_test` database)
 - `uv run --project backend ruff check .` and `uv run --project backend ruff format --check .`
 - `uv run --project backend pre-commit run --all-files` (install hooks once: `... pre-commit install`)
-- `uv run --project backend fastapi dev backend/src/hireops/api/main.py` (`GET /health`)
+- `uv run --project backend fastapi dev backend/src/hireops/api/main.py` (`GET /health`,
+  `POST /jobs`, `POST /jobs/{job_id}/applications` with a multipart PDF `file`)
+- `uv run --project backend python backend/scripts/generate_synthetic_data.py --out data --seed 42`
+  (30 resumes, 5 JDs, 4 bad files and `manifest.json` into git-ignored `data/`; deterministic)
+- `uv run --project backend python -m hireops.workers.resume_parse` (the `resume.parse` worker; needs
+  the provider keys in `.env`: `GEMINI_API_KEY` in development; stops cleanly on Ctrl-C/SIGTERM)
 
 ### Planned (do not assume these work until moved to Implemented)
 - `uv run --project backend python -m evals.run --suite scoring` (run from repo root)
