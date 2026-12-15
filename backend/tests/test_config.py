@@ -49,13 +49,13 @@ def test_phase1_defaults() -> None:
     assert str(settings.storage_dir) == "data/uploads"
     assert settings.max_upload_mb == 5
     assert settings.rabbitmq_prefix == ""
-    assert settings.resume_parse_retry_delays_ms == [10_000, 60_000]
+    assert settings.worker_retry_delays_ms == [10_000, 60_000]
 
 
 def test_retry_delays_parse_from_env_json(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("RESUME_PARSE_RETRY_DELAYS_MS", "[5, 50, 500]")
+    monkeypatch.setenv("WORKER_RETRY_DELAYS_MS", "[5, 50, 500]")
 
-    assert _settings().resume_parse_retry_delays_ms == [5, 50, 500]
+    assert _settings().worker_retry_delays_ms == [5, 50, 500]
 
 
 def test_provider_defaults_are_the_paid_production_choice() -> None:
@@ -86,7 +86,7 @@ def test_env_example_selects_gemini_for_development() -> None:
 @pytest.mark.parametrize(
     "overrides",
     [
-        {"resume_parse_retry_delays_ms": []},
+        {"worker_retry_delays_ms": []},
         {"max_upload_mb": 0},
         {"worker_prefetch": 0},
         {"llm_provider": "mistral"},

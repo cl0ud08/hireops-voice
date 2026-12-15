@@ -1,5 +1,7 @@
 """Fake LLM/embedding providers and a worker runner for tests. No network, no cost."""
 
+from __future__ import annotations
+
 import asyncio
 import random
 import re
@@ -20,6 +22,7 @@ from hireops.core.scoring import (
     RequirementVerdict,
     Verdicts,
 )
+from hireops.workers.application_score import run as run_scorer
 from hireops.workers.resume_parse import run
 
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
@@ -91,52 +94,100 @@ class FakeEmbedder:
         return EmbeddingResult(vectors=vectors, usage=_usage(self.model, tokens, 0))
 
 
+Starter = Callable[[asyncio.Event, asyncio.Event], Awaitable[None]]
+
+
+async def _run_until(
+    starters: list[Starter],
+    settings: Settings,
+    done: Callable[[asyncpg.Connection], Awaitable[bool]],
+    *,
+    within_seconds: float,
+    settle_seconds: float,
+) -> None:
+    stop = asyncio.Event()
+    readies = [asyncio.Event() for _ in starters]
+    tasks = [
+        asyncio.create_task(start(stop, ready))
+        for start, ready in zip(starters, readies, strict=True)
+    ]
+    connection = await asyncpg.connect(_asyncpg_dsn(settings.database_url))
+    try:
+        async with asyncio.timeout(within_seconds):
+            for ready in readies:
+                await ready.wait()
+            while not await done(connection):
+                for task in tasks:
+                    if task.done():
+                        task.result()  # surface a crashed worker
+                await asyncio.sleep(0.05)
+        await asyncio.sleep(settle_seconds)
+    finally:
+        stop.set()
+        await connection.close()
+        await asyncio.gather(*tasks)
+
+
 async def run_worker_until(
     settings: Settings,
     done: Callable[[asyncpg.Connection], Awaitable[bool]],
     *,
     llm: FakeLLM | None = None,
     embedder: FakeEmbedder | None = None,
+    scorer_llm: ScriptedLLM | None = None,
     within_seconds: float = 60.0,
     settle_seconds: float = 0.3,
 ) -> None:
-    """Run the real worker (real RabbitMQ and Postgres, fake providers) until `done` holds.
+    """Run the real parse worker (real RabbitMQ and Postgres, fake providers) until `done` holds.
 
-    Waits `settle_seconds` more before stopping, so in-flight re-publishes (retry/DLQ) finish
-    and any unexpected extra work has a chance to show up in assertions.
+    With `scorer_llm`, the application.score worker runs alongside it. Waits `settle_seconds`
+    more before stopping, so in-flight re-publishes (retry/DLQ) finish and any unexpected extra
+    work has a chance to show up in assertions.
     """
-    stop, ready = asyncio.Event(), asyncio.Event()
-    task = asyncio.create_task(
-        run(
-            settings,
-            llm=llm or FakeLLM(),
-            embedder=embedder or FakeEmbedder(),
-            stop=stop,
-            ready=ready,
+    parse_llm, parse_embedder = llm or FakeLLM(), embedder or FakeEmbedder()
+    starters: list[Starter] = [
+        lambda stop, ready: run(
+            settings, llm=parse_llm, embedder=parse_embedder, stop=stop, ready=ready
         )
+    ]
+    if scorer_llm is not None:
+        starters.append(
+            lambda stop, ready: run_scorer(settings, llm=scorer_llm, stop=stop, ready=ready)
+        )
+    await _run_until(
+        starters, settings, done, within_seconds=within_seconds, settle_seconds=settle_seconds
     )
-    connection = await asyncpg.connect(_asyncpg_dsn(settings.database_url))
-    try:
-        async with asyncio.timeout(within_seconds):
-            await ready.wait()
-            while not await done(connection):
-                if task.done():
-                    task.result()  # surface a crashed worker
-                await asyncio.sleep(0.05)
-        await asyncio.sleep(settle_seconds)
-    finally:
-        stop.set()
-        await connection.close()
-        await task
 
 
-def stages_settled(application_ids: list[str]) -> Callable[[asyncpg.Connection], Awaitable[bool]]:
-    """`done` predicate: none of these applications is still in stage `received`."""
+async def run_scorer_until(
+    settings: Settings,
+    done: Callable[[asyncpg.Connection], Awaitable[bool]],
+    *,
+    llm: ScriptedLLM,
+    within_seconds: float = 60.0,
+    settle_seconds: float = 0.3,
+) -> None:
+    """Run only the real application.score worker until `done` holds."""
+    await _run_until(
+        [lambda stop, ready: run_scorer(settings, llm=llm, stop=stop, ready=ready)],
+        settings,
+        done,
+        within_seconds=within_seconds,
+        settle_seconds=settle_seconds,
+    )
+
+
+def stages_settled(
+    application_ids: list[str], waiting_stages: tuple[str, ...] = ("received",)
+) -> Callable[[asyncpg.Connection], Awaitable[bool]]:
+    """`done` predicate: none of these applications is still in one of `waiting_stages`."""
 
     async def done(connection: asyncpg.Connection) -> bool:
         waiting = await connection.fetchval(
-            "SELECT count(*) FROM applications WHERE id = ANY($1::uuid[]) AND stage = 'received'",
+            "SELECT count(*) FROM applications"
+            " WHERE id = ANY($1::uuid[]) AND stage = ANY($2::text[])",
             application_ids,
+            list(waiting_stages),
         )
         return waiting == 0
 

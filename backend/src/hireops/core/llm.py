@@ -120,6 +120,19 @@ class EmbeddingProvider(Protocol):
     async def embed(self, texts: list[str], *, operation: str) -> EmbeddingResult: ...
 
 
+def cost_label(*usages: Usage) -> str:
+    """The label for a combined cost: estimated if any call used a free tier."""
+    labels = {usage.cost_label for usage in usages}
+    return FREE_TIER_COST_LABEL if FREE_TIER_COST_LABEL in labels else COST_LABEL
+
+
+def total_cost(*usages: Usage) -> float | None:
+    """Sum of the calls' costs; None if any call's cost is unknown."""
+    if any(usage.cost_usd is None for usage in usages):
+        return None
+    return round(sum(usage.cost_usd or 0.0 for usage in usages), 8)
+
+
 def cost_usd(model: str, input_tokens: int, output_tokens: int) -> float | None:
     price = PRICES_USD_PER_MTOK.get(model)
     if price is None:

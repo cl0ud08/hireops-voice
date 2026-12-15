@@ -252,3 +252,17 @@ One entry per non-trivial choice. Rewrite in your own words over time: these are
 - **Alternatives:** use the recruiter's must-haves/nice-to-haves verbatim (misses requirements that
   are only in the JD text); cache in Redis (lost on restart, not auditable).
 - **Trade-off:** editing a job's requirements later needs re-scoring; not built in the MVP.
+
+### 2026-12-15: Phase 2 — application.score worker chained after parsing
+- **Decision:** after a resume is stored, the parse worker queues `application.score`; a scoring
+  worker runs the graph and sets `scored` (score, rationale, audit with tokens and cost) or
+  `score_failed`. Both workers share one consumer (`workers/consumer.py`) and one topology shape
+  per queue (retry queues + DLQ); the retry schedule setting is now `WORKER_RETRY_DELAYS_MS`.
+- **Why:** Phase 3 posts a shortlist, which needs scores in the database; SPEC §4 lists the worker.
+- **Hand-off safety:** the publish happens after the parse commits. If it fails, the parse
+  message is retried, finds the application already `parsed`, and queues scoring again; scoring
+  is idempotent (skips anything not `parsed`, re-checks under a row lock).
+- **Alternatives:** a transactional outbox table (stronger, more machinery); publishing before
+  commit (the scorer could see the application before it is `parsed` and skip it for good).
+- **Trade-off:** a rare duplicate scoring message can cost one extra LLM call; only one result
+  is stored.

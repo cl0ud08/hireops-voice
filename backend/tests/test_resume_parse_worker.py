@@ -10,18 +10,25 @@ from conftest import Api
 from fakes import FakeEmbedder, FakeLLM, profile_from_text, run_worker_until, stages_settled
 from sqlalchemy.exc import OperationalError
 
-from hireops.core.llm import EMBEDDING_DIMENSIONS, LLMPermanentError, LLMTransientError, Usage
+from hireops.core.llm import (
+    EMBEDDING_DIMENSIONS,
+    LLMPermanentError,
+    LLMTransientError,
+    Usage,
+    cost_label,
+)
 from hireops.core.pdf_text import InvalidPdfError
 from hireops.core.profile import CandidateProfile
 from hireops.db.models import DEFAULT_AGENCY_ID
 from hireops.db.session import create_engine, create_sessionmaker
 from hireops.workers.broker import (
+    APPLICATION_SCORE,
     ATTEMPT_HEADER,
     RESUME_PARSE,
     RESUME_PARSE_DLQ,
     ResumeParseMessage,
 )
-from hireops.workers.resume_parse import ResumeParser, _cost_label, is_transient
+from hireops.workers.resume_parse import ResumeParser, is_transient
 from scripts.generate_synthetic_data import generate
 
 
@@ -254,6 +261,59 @@ def _usage(label: str) -> Usage:
 def test_audit_cost_is_labelled_estimated_when_any_call_is_free_tier() -> None:
     billed, free = _usage("cost_usd"), _usage("estimated_paid_tier_cost_usd")
 
-    assert _cost_label(billed, billed) == "cost_usd"
-    assert _cost_label(free, billed) == "estimated_paid_tier_cost_usd"
-    assert _cost_label(free, free) == "estimated_paid_tier_cost_usd"
+    assert cost_label(billed, billed) == "cost_usd"
+    assert cost_label(free, billed) == "estimated_paid_tier_cost_usd"
+    assert cost_label(free, free) == "estimated_paid_tier_cost_usd"
+
+
+def test_parsed_application_is_queued_for_scoring(api: Api, pdfs: Path) -> None:
+    accepted = _upload(api, (pdfs / "resumes/resume_01.pdf").read_bytes())
+
+    _work(api, [accepted["application_id"]])
+
+    [queued] = api.rabbit.messages(APPLICATION_SCORE)
+    assert queued["body"] == {
+        "application_id": accepted["application_id"],
+        "agency_id": str(DEFAULT_AGENCY_ID),
+    }
+    assert queued["message_id"] == accepted["application_id"]
+
+
+def test_redelivered_parse_of_a_parsed_application_requeues_scoring(api: Api, pdfs: Path) -> None:
+    """If queueing scoring failed after the parse was stored, the parse retry queues it."""
+    accepted = _upload(api, (pdfs / "resumes/resume_01.pdf").read_bytes())
+    _work(api, [accepted["application_id"]])
+    api.rabbit.messages(APPLICATION_SCORE)  # drain the first hand-off
+    storage_key = api.db.fetchval(
+        "SELECT payload->>'storage_key' FROM audit_log WHERE action = 'application.received'"
+    )
+    msg = ResumeParseMessage(
+        application_id=accepted["application_id"],
+        candidate_id=accepted["candidate_id"],
+        agency_id=DEFAULT_AGENCY_ID,
+        storage_key=storage_key,
+    )
+    handed_off: list[ResumeParseMessage] = []
+    llm = FakeLLM()
+
+    async def process_again() -> None:
+        async def on_parsed(m: ResumeParseMessage) -> None:
+            handed_off.append(m)
+
+        engine = create_engine(api.settings.database_url)
+        try:
+            parser = ResumeParser(
+                sessionmaker=create_sessionmaker(engine),
+                storage_dir=api.settings.storage_dir,
+                llm=llm,
+                embedder=FakeEmbedder(),
+                on_parsed=on_parsed,
+            )
+            await parser.process(msg)
+        finally:
+            await engine.dispose()
+
+    asyncio.run(process_again())
+
+    assert llm.calls == 0  # not parsed again
+    assert handed_off == [msg]
