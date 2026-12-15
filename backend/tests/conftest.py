@@ -7,10 +7,14 @@ database with a `_test` suffix (created if missing), because the migration test 
 """
 
 import asyncio
+import json
 import re
+import uuid
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+import aio_pika
 import asyncpg
 import pytest
 from alembic import command
@@ -18,6 +22,7 @@ from alembic.config import Config
 from sqlalchemy.engine import URL, make_url
 
 from hireops.core.config import Settings, get_settings
+from hireops.workers.broker import RESUME_PARSE, RESUME_PARSE_DLQ, Topology
 
 _SAFE_DB_NAME = re.compile(r"^[A-Za-z0-9_]+_test$")
 ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
@@ -113,3 +118,77 @@ def db(test_settings: Settings) -> Db:
 def anyio_backend() -> str:
     # The anyio pytest plugin (installed with FastAPI) runs async tests; asyncio only.
     return "asyncio"
+
+
+# --- RabbitMQ ------------------------------------------------------------------------------------
+
+# Short retry delays so retry/dead-letter tests run in milliseconds.
+TEST_RETRY_DELAYS_MS = [50, 100]
+
+
+def unique_topology() -> Topology:
+    """A topology no other test (or locally running worker) shares."""
+    return Topology(f"test-{uuid.uuid4().hex[:8]}.", tuple(TEST_RETRY_DELAYS_MS))
+
+
+def _queue_names(topology: Topology) -> list[str]:
+    retry = [topology.retry_key(n) for n in range(1, topology.max_attempts)]
+    return [topology.queue(key) for key in (RESUME_PARSE, *retry, RESUME_PARSE_DLQ)]
+
+
+async def delete_topology(url: str, topology: Topology) -> None:
+    connection = await aio_pika.connect(url)
+    async with connection:
+        channel = await connection.channel()
+        for name in _queue_names(topology):
+            await channel.queue_delete(name)
+        await channel.exchange_delete(topology.exchange)
+
+
+async def get_all(url: str, queue_name: str) -> list[aio_pika.abc.AbstractIncomingMessage]:
+    """Consume (and acknowledge) every message currently in a queue."""
+    connection = await aio_pika.connect(url)
+    async with connection:
+        channel = await connection.channel()
+        queue = await channel.get_queue(queue_name, ensure=False)
+        messages = []
+        while (message := await queue.get(no_ack=True, fail=False)) is not None:
+            messages.append(message)
+        return messages
+
+
+class Rabbit:
+    """Synchronous access to an isolated RabbitMQ topology, for sync (TestClient) tests."""
+
+    def __init__(self, settings: Settings, topology: Topology) -> None:
+        self.settings = settings
+        self.topology = topology
+
+    def messages(self, routing_key: str = RESUME_PARSE) -> list[dict[str, Any]]:
+        received = asyncio.run(
+            get_all(self.settings.rabbitmq_url, self.topology.queue(routing_key))
+        )
+        return [
+            {
+                "body": json.loads(m.body),
+                "headers": dict(m.headers),
+                "message_id": m.message_id,
+                "content_type": m.content_type,
+                "delivery_mode": m.delivery_mode,
+            }
+            for m in received
+        ]
+
+
+@pytest.fixture
+def rabbit(test_settings: Settings) -> Iterator[Rabbit]:
+    """Settings with a unique RabbitMQ prefix and short retry delays; queues deleted afterwards."""
+    topology = unique_topology()
+    settings = test_settings.model_copy(
+        update={
+            "rabbitmq_prefix": topology.prefix,
+            "resume_parse_retry_delays_ms": list(topology.retry_delays_ms),
+        }
+    )
+    yield Rabbit(settings, topology)
+    asyncio.run(delete_topology(settings.rabbitmq_url, topology))
