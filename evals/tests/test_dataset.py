@@ -37,9 +37,7 @@ def test_first_thirty_mix_same_role_resumes_and_hard_negatives(data_dir: Path) -
     same_role = [role[p.resume] in p.jd for p in load_pairs()[:30]]
 
     assert 0 < sum(same_role) < 30
-    for jd in {
-        p.jd for p in load_pairs()
-    }:  # all 6 same-role resumes are in each JD's 20
+    for jd in {p.jd for p in load_pairs()}:  # all 6 same-role resumes are in each JD's 20
         pairs = [p for p in load_pairs() if p.jd == jd]
         assert sum(role[p.resume] in jd for p in pairs) == 6
 

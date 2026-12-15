@@ -32,9 +32,7 @@ GENERATOR_SEED = 42
 GENERATOR_COUNT = 30
 PER_JD = 20
 LABELS = (1, 2, 3, 4, 5)
-RELEVANT_MIN_LABEL = (
-    4  # precision@5: a pair is relevant when the developer rated it 4 or 5
-)
+RELEVANT_MIN_LABEL = 4  # precision@5: a pair is relevant when the developer rated it 4 or 5
 
 
 @dataclass(frozen=True)
@@ -54,17 +52,12 @@ def _role(jd_file: str) -> str:
 
 def _overlap(must_haves: list[str], skills: list[str]) -> int:
     lowered = [s.lower() for s in skills]
-    return sum(
-        any(m.lower() in s or s in m.lower() for s in lowered) for m in must_haves
-    )
+    return sum(any(m.lower() in s or s in m.lower() for s in lowered) for m in must_haves)
 
 
 def build_pairs(data_dir: Path) -> list[Pair]:
     manifest = json.loads((data_dir / "manifest.json").read_text())
-    if (
-        manifest.get("seed") != GENERATOR_SEED
-        or len(manifest["resumes"]) != GENERATOR_COUNT
-    ):
+    if manifest.get("seed") != GENERATOR_SEED or len(manifest["resumes"]) != GENERATOR_COUNT:
         raise SystemExit(
             f"{data_dir} is not the eval dataset: regenerate it with "
             f"`python backend/scripts/generate_synthetic_data.py --out {data_dir} "
@@ -73,9 +66,7 @@ def build_pairs(data_dir: Path) -> list[Pair]:
     per_jd: list[list[Pair]] = []
     for jd_file in manifest["jds"]:
         jd = json.loads((data_dir / jd_file).read_text())
-        same = sorted(
-            r["file"] for r in manifest["resumes"] if r["role"] == _role(jd_file)
-        )
+        same = sorted(r["file"] for r in manifest["resumes"] if r["role"] == _role(jd_file))
         others = sorted(
             (r for r in manifest["resumes"] if r["role"] != _role(jd_file)),
             key=lambda r: (-_overlap(jd["must_haves"], r["skills"]), r["file"]),
@@ -83,9 +74,7 @@ def build_pairs(data_dir: Path) -> list[Pair]:
         negatives = [r["file"] for r in others[: PER_JD - len(same)]]
         rng = random.Random(f"{GENERATOR_SEED}:{jd_key(jd_file)}")
         rng.shuffle(same)  # spread same-role strength across the prefix, reproducibly
-        interleaved = [
-            f for pair in zip_longest(same, negatives) for f in pair if f is not None
-        ]
+        interleaved = [f for pair in zip_longest(same, negatives) for f in pair if f is not None]
         per_jd.append(
             [
                 Pair(id=f"{jd_key(jd_file)}__{Path(f).stem}", jd=jd_file, resume=f)
@@ -125,9 +114,7 @@ def load_labels(path: Path = LABELS_PATH) -> dict[str, int]:
             continue
         record = json.loads(line)
         if record["label"] not in LABELS:
-            raise ValueError(
-                f"{path}:{number}: label must be 1-5, got {record['label']!r}"
-            )
+            raise ValueError(f"{path}:{number}: label must be 1-5, got {record['label']!r}")
         labels[record["pair_id"]] = record["label"]
     return labels
 

@@ -21,8 +21,6 @@ import textwrap
 from collections.abc import Callable
 from pathlib import Path
 
-from hireops.core.pdf_text import extract_text
-
 from evals.dataset import (
     LABELS_PATH,
     PAIRS_PATH,
@@ -31,6 +29,7 @@ from evals.dataset import (
     load_labels,
     load_pairs,
 )
+from hireops.core.pdf_text import extract_text
 
 RULE = "=" * 78
 SCALE = "5 strong fit  4 good fit  3 borderline  2 weak fit  1 not a fit"
@@ -71,16 +70,12 @@ def session(
     """Label unlabeled `pairs` in order. Returns how many labels were saved."""
     labels = load_labels(labels_path)
     todo = [p for p in pairs if p.id not in labels]
-    show(
-        f"{len(pairs) - len(todo)}/{len(pairs)} labeled. {len(todo)} to go. q quits anytime."
-    )
+    show(f"{len(pairs) - len(todo)}/{len(pairs)} labeled. {len(todo)} to go. q quits anytime.")
     saved = 0
     for number, pair in enumerate(todo, start=1):
         show(render(pair, data_dir))
         while True:
-            answer = ask(
-                f"[{number}/{len(todo)}] {pair.id}\n{SCALE}  (s skip, q quit): "
-            )
+            answer = ask(f"[{number}/{len(todo)}] {pair.id}\n{SCALE}  (s skip, q quit): ")
             answer = answer.strip().lower()
             if answer == "q":
                 show(f"Saved {saved} label(s). Run again to continue.")
@@ -103,9 +98,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--data", type=Path, default=Path("data"))
     parser.add_argument("--pairs", type=Path, default=PAIRS_PATH)
     parser.add_argument("--labels", type=Path, default=LABELS_PATH)
-    parser.add_argument(
-        "--first", type=int, default=30, help="label only the first N pairs"
-    )
+    parser.add_argument("--first", type=int, default=30, help="label only the first N pairs")
     parser.add_argument("--relabel", metavar="PAIR_ID", help="label one pair again")
     args = parser.parse_args(argv)
 

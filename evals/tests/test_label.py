@@ -35,9 +35,7 @@ def test_session_saves_exactly_the_typed_labels(data_dir: Path, tmp_path: Path) 
 def test_session_resumes_where_it_left_off(data_dir: Path, tmp_path: Path) -> None:
     pairs = load_pairs()[:3]
     labels = tmp_path / "labels.jsonl"
-    session(
-        pairs, data_dir=data_dir, labels_path=labels, ask=_answers("3", "q"), show=print
-    )
+    session(pairs, data_dir=data_dir, labels_path=labels, ask=_answers("3", "q"), show=print)
 
     asked: list[str] = []
 

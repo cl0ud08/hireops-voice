@@ -3,9 +3,9 @@
 from pathlib import Path
 
 import pytest
-from scripts.generate_synthetic_data import generate
 
 from evals.dataset import GENERATOR_COUNT, GENERATOR_SEED
+from scripts.generate_synthetic_data import generate
 
 UNROUTABLE = "http://127.0.0.1:9"
 
