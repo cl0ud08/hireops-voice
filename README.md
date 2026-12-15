@@ -40,3 +40,20 @@ curl -s -X POST localhost:8000/jobs/<job id>/applications -F file=@data/resumes/
 ```
 
 Failed resumes end up in the `resume.parse.dlq` queue (RabbitMQ UI: http://127.0.0.1:15672).
+
+### Parse a batch and measure accuracy
+
+With the API and worker running, upload the generated resumes and wait until the worker has
+processed them, then compare the extracted profiles with the generator's manifest:
+
+```bash
+uv run --project backend python backend/scripts/run_parse_batch.py --first 1 --last 1    # one first
+uv run --project backend python backend/scripts/run_parse_batch.py --first 2 --last 30
+uv run --project backend python backend/scripts/parse_accuracy_report.py --worker-log worker.log
+```
+
+`run_parse_batch.py` creates one job per JD and records which upload came from which manifest
+entry in `data/parse_batch.json` (delete it to start a new batch). `parse_accuracy_report.py`
+prints a Markdown report: outcomes, cost, latency, per-field accuracy and a hallucination check
+(`--out FILE` to save it; `--worker-log` adds retries and embedding latency from the worker's
+output). Results are kept in [`evals/results/`](evals/results/).

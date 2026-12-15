@@ -26,6 +26,7 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "faker>=40.69.0",
+    "httpx2>=2.18.1",
     "pre-commit>=4.7.0",
     "pytest>=9.2.0",
     "reportlab>=5.1.3",

@@ -52,6 +52,10 @@ Run from the repo root. First time: `cp .env.example .env`.
   (30 resumes, 5 JDs, 4 bad files and `manifest.json` into git-ignored `data/`; deterministic)
 - `uv run --project backend python -m hireops.workers.resume_parse` (the `resume.parse` worker; needs
   the provider keys in `.env`: `GEMINI_API_KEY` in development; stops cleanly on Ctrl-C/SIGTERM)
+- `uv run --project backend python backend/scripts/run_parse_batch.py --first 1 --last 30` (uploads
+  generated resumes to the running API and waits for the worker; state in `data/parse_batch.json`)
+- `uv run --project backend python backend/scripts/parse_accuracy_report.py --worker-log worker.log`
+  (Markdown report: outcomes, cost, latency, per-field accuracy vs manifest, hallucination check)
 
 ### Planned (do not assume these work until moved to Implemented)
 - `uv run --project backend python -m evals.run --suite scoring` (run from repo root)
