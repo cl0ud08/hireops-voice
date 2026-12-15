@@ -38,13 +38,15 @@ docs/                 SPEC.md, DECISIONS.md, PROMPTS.md, REPORT.md
 
 ## Commands
 ### Implemented
-- (none yet — update this list as each command starts working)
+Run from the repo root. First time: `cp .env.example .env`.
+- `docker compose -f infra/docker-compose.yml up -d --wait` (Postgres+pgvector, Redis, RabbitMQ; waits for healthy)
+- `uv run --project backend alembic -c backend/alembic.ini upgrade head` (and `downgrade base`)
+- `uv run --project backend pytest backend/tests` (needs the compose services; uses a `<db>_test` database)
+- `uv run --project backend ruff check .` and `uv run --project backend ruff format --check .`
+- `uv run --project backend pre-commit run --all-files` (install hooks once: `... pre-commit install`)
+- `uv run --project backend fastapi dev backend/src/hireops/api/main.py` (`GET /health`)
 
 ### Planned (do not assume these work until moved to Implemented)
-- `docker compose -f infra/docker-compose.yml up -d`
-- `uv run --project backend alembic -c backend/alembic.ini upgrade head`
-- `uv run --project backend pytest backend/tests`
-- `uv run --project backend fastapi dev backend/src/hireops/api/main.py`
 - `uv run --project backend python -m evals.run --suite scoring` (run from repo root)
 - `cd web && npm run dev`
 
