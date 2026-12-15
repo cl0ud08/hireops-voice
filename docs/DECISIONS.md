@@ -225,6 +225,8 @@ One entry per non-trivial choice. Rewrite in your own words over time: these are
   cities via Faker en_IN, four layouts: classic, two-column, table, minimal), 5 JDs as `POST /jobs`
   bodies, 4 bad files and a `manifest.json` with the ground truth, into git-ignored `data/`.
   Deterministic: the same seed gives byte-identical files.
-- **Known gap:** the manifest records a summary for every resume, but the table layout does not
-  print one, and some layouts end highlights with a full stop. Evaluations must compare against what
-  the PDF contains; fix the manifest before Phase 2 evals rely on it.
+- **Manifest = what the PDF prints:** the first real run showed the manifest recorded a summary
+  for the table layout (which prints none) and highlights without the full stops the minimal layout
+  prints. Fixed the same day: renderers and manifest share helpers, the PDFs stay byte-identical,
+  and a test checks every manifest value appears in each PDF as written
+  (`evals/results/2026-12-15-phase1-parse-gemini.md`).
