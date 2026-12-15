@@ -5,8 +5,9 @@ instead of silently falling back to credentials baked into the code.
 """
 
 from functools import lru_cache
+from pathlib import Path
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -30,6 +31,15 @@ class Settings(BaseSettings):
     langfuse_public_key: str | None = None
     langfuse_secret_key: SecretStr | None = None
     langfuse_base_url: str = "https://cloud.langfuse.com"
+
+    # Resume storage: local filesystem in development (S3 in Phase 9). Relative to the repo root.
+    storage_dir: Path = Path("data/uploads")
+    max_upload_mb: int = Field(default=5, gt=0)
+
+    # RabbitMQ. The prefix namespaces exchanges/queues (tests use a unique one per test).
+    rabbitmq_prefix: str = ""
+    # Delay before each retry of a failed resume.parse; total attempts = 1 + len(delays).
+    resume_parse_retry_delays_ms: list[int] = Field(default=[10_000, 60_000], min_length=1)
 
 
 @lru_cache
