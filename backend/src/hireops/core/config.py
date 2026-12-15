@@ -5,8 +5,10 @@ instead of silently falling back to credentials baked into the code.
 """
 
 from functools import lru_cache
+from pathlib import Path
+from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -30,6 +32,33 @@ class Settings(BaseSettings):
     langfuse_public_key: str | None = None
     langfuse_secret_key: SecretStr | None = None
     langfuse_base_url: str = "https://cloud.langfuse.com"
+
+    # LLM and embeddings (all calls go through hireops.core.llm). Anthropic primary, OpenAI
+    # alternative; Gemini free tier for development with synthetic data only (refused when
+    # ENVIRONMENT=production). Defaults here are the production choice; .env.example picks Gemini.
+    llm_provider: Literal["anthropic", "openai", "gemini"] = "anthropic"
+    llm_model: str = "claude-haiku-5-5"  # Anthropic model
+    llm_effort: Literal["low", "medium", "high"] = "low"
+    llm_timeout_seconds: float = Field(default=60.0, gt=0)
+    openai_llm_model: str | None = None  # required only when LLM_PROVIDER=openai
+    gemini_llm_model: str = "gemini-3.5-flash-lite"
+    embedding_provider: Literal["openai", "gemini"] = "openai"
+    embedding_model: str = "text-embedding-3-small"  # OpenAI embedding model
+    gemini_embedding_model: str = "gemini-embedding-001"
+    anthropic_api_key: SecretStr | None = None
+    openai_api_key: SecretStr | None = None
+    gemini_api_key: SecretStr | None = None
+
+    # Resume storage: local filesystem in development (S3 in Phase 9). Relative to the repo root.
+    storage_dir: Path = Path("data/uploads")
+    max_upload_mb: int = Field(default=5, gt=0)
+
+    # RabbitMQ. The prefix namespaces exchanges/queues (tests use a unique one per test).
+    rabbitmq_prefix: str = ""
+    # Delay before each retry of a failed resume.parse; total attempts = 1 + len(delays).
+    resume_parse_retry_delays_ms: list[int] = Field(default=[10_000, 60_000], min_length=1)
+    # Messages the resume.parse worker processes concurrently (bounded for LLM rate limits).
+    worker_prefetch: int = Field(default=4, gt=0)
 
 
 @lru_cache

@@ -14,6 +14,8 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from hireops.core.config import get_settings
+from hireops.db import models  # noqa: F401  (registers tables on Base.metadata)
+from hireops.db.base import Base
 
 config = context.config
 
@@ -21,8 +23,7 @@ if config.config_file_name is not None:
     # Keep loggers configured by the host process (e.g. pytest) working.
     fileConfig(config.config_file_name, disable_existing_loggers=False)
 
-# No ORM models yet (Phase 0 has no domain tables); set to Base.metadata once models exist.
-target_metadata = None
+target_metadata = Base.metadata
 
 
 def _database_url() -> str:

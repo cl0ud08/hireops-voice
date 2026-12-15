@@ -18,7 +18,9 @@ interview booking with WhatsApp confirmation. Built in three shippable slices (s
 - RabbitMQ (aio-pika) — background jobs only
 - Redis — caching, rate limiting, temporary state, locks
 - LangGraph — agent, `interrupt()` for approvals, Postgres checkpointer
-- LLM: Anthropic primary, OpenAI alternative. Embeddings: OpenAI `text-embedding-3-small` (1536 dims)
+- LLM: Anthropic primary, OpenAI alternative. Embeddings: OpenAI `text-embedding-3-small` (1536 dims).
+  Development: Gemini free tier (`gemini-3.5-flash-lite`, `gemini-embedding-001` at 1536 dims),
+  synthetic data only; refused when `ENVIRONMENT=production`
 - Langfuse Cloud for tracing (configurable; not in Docker Compose)
 - MCP: official `mcp` Python SDK (FastMCP)
 - Voice: Pipecat; telephony Exotel first, Twilio possible later
@@ -44,7 +46,16 @@ Run from the repo root. First time: `cp .env.example .env`.
 - `uv run --project backend pytest backend/tests` (needs the compose services; uses a `<db>_test` database)
 - `uv run --project backend ruff check .` and `uv run --project backend ruff format --check .`
 - `uv run --project backend pre-commit run --all-files` (install hooks once: `... pre-commit install`)
-- `uv run --project backend fastapi dev backend/src/hireops/api/main.py` (`GET /health`)
+- `uv run --project backend fastapi dev backend/src/hireops/api/main.py` (`GET /health`,
+  `POST /jobs`, `POST /jobs/{job_id}/applications` with a multipart PDF `file`)
+- `uv run --project backend python backend/scripts/generate_synthetic_data.py --out data --seed 42`
+  (30 resumes, 5 JDs, 4 bad files and `manifest.json` into git-ignored `data/`; deterministic)
+- `uv run --project backend python -m hireops.workers.resume_parse` (the `resume.parse` worker; needs
+  the provider keys in `.env`: `GEMINI_API_KEY` in development; stops cleanly on Ctrl-C/SIGTERM)
+- `uv run --project backend python backend/scripts/run_parse_batch.py --first 1 --last 30` (uploads
+  generated resumes to the running API and waits for the worker; state in `data/parse_batch.json`)
+- `uv run --project backend python backend/scripts/parse_accuracy_report.py --worker-log worker.log`
+  (Markdown report: outcomes, cost, latency, per-field accuracy vs manifest, hallucination check)
 
 ### Planned (do not assume these work until moved to Implemented)
 - `uv run --project backend python -m evals.run --suite scoring` (run from repo root)

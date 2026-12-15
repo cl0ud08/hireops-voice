@@ -96,3 +96,137 @@ One entry per non-trivial choice. Rewrite in your own words over time: these are
 - **Alternatives:** gitleaks (broader detection, one more tool); CI on PRs only (no signal for `main`).
 - **Trade-off:** `detect-private-key` catches private keys but not API tokens; `.gitignore`,
   required-env settings and review cover the rest.
+
+### 2026-12-15: Phase 1 — known limitations (accepted MVP trade-offs)
+- **Unauthenticated uploads:** `POST /jobs` and uploads have no auth until Phase 4; they act on the
+  single seeded agency as actor `api:anonymous`. Acceptable because the API runs on localhost only.
+  `current_agency_id()` in `api/deps.py` is the one place Phase 4 replaces.
+- **No candidate de-duplication:** every upload creates a new candidate row, even for a person who
+  already applied to another job. Merging candidates (e.g. by email after parsing) is deferred.
+- **No transactional outbox:** the upload commits its rows, then publishes `resume.parse`. If the
+  publish fails, the client gets 503 with the application id and the application stays `received`.
+  An outbox table (not in SPEC) would close this gap; deferred.
+- **Uploads without Content-Length are fully received before rejection:** Starlette applies no size
+  limit to uploaded files. The endpoint rejects early on `Content-Length` and enforces the exact limit
+  while reading, but a client that omits the header is received in full first. Fix in Phase 9 with a
+  reverse-proxy body size limit (e.g. nginx `client_max_body_size`).
+- **Lazy broker connection:** the API connects to RabbitMQ on the first upload (so it can start, and
+  `/health` can report RabbitMQ as down, without RabbitMQ). The first upload is slightly slower.
+
+### 2026-12-15: Phase 1 — Gemini free tier as the development provider
+- **Decision:** add Gemini to `core/llm.py` behind the existing LLM and embeddings interfaces:
+  `gemini-3.5-flash-lite` for structured output and `gemini-embedding-001` at
+  `output_dimensionality=1536`, so `candidates.embedding vector(1536)` is unchanged.
+  `.env.example` selects it for development (`LLM_PROVIDER=gemini`, `EMBEDDING_PROVIDER=gemini`,
+  `WORKER_PREFETCH=1`); code defaults stay Anthropic/OpenAI, so a configuration that omits the
+  provider never sends data to the free tier.
+- **Why:** no budget for paid APIs during development; the free tier costs nothing.
+- **Alternatives:** paid Anthropic + OpenAI (the production choice, about $0.05 for the 30-resume
+  run); a local model (no free structured-output quality to match; more machinery).
+- **Trade-offs:** free-tier rate limits (per project, shown only in AI Studio; daily quota resets at
+  midnight Pacific) mean prefetch 1, and a 429 goes through the delay retry queues; an exhausted
+  daily quota ends in `parse_failed` and the resume is re-uploaded later. Logged costs are Google's
+  paid list prices (confirmed on the official pricing page on 2026-12-15:
+  `gemini-3.5-flash-lite` $0.30 input / $2.50 output per 1M tokens, output including thinking;
+  `gemini-embedding-001` $0.15 per 1M) labelled `estimated_paid_tier_cost_usd`: what production
+  would pay, not what was billed.
+
+### 2026-12-15: Phase 1 — Gemini free tier: synthetic data only, refused in production
+- **Decision:** only synthetic data ever goes through the Gemini free tier. `create_llm` and
+  `create_embedder` refuse Gemini when `ENVIRONMENT=production`.
+- **Why:** the Gemini API Additional Terms (effective 2026-03-23) say Google uses free-tier
+  ("Unpaid Services") inputs and outputs to improve its products, human reviewers may read them,
+  and "Do not submit sensitive, confidential, or personal information to the Unpaid Services".
+  Resumes are personal data.
+- **Alternatives:** a documentation-only rule (easy to break by accident); paid Gemini (no product
+  use of data, but costs money, so not needed now).
+- **Trade-off:** using paid Gemini in production later means lifting the guard deliberately.
+
+### 2026-12-15: Phase 1 — Gemini integration details
+- **`generate_content`, not the Interactions API:** Google recommends Interactions for new projects
+  but calls `generate_content` "legacy" and "fully supported", with no end date. Every field we
+  rely on (`response_json_schema`, finish reason, prompt feedback, token usage including thinking)
+  is verified in google-genai 3.9.0; the free-tier Interactions API stores requests for a day by
+  default. Migrate when `generate_content` gets a deprecation date.
+- **Stop reason before validation:** as for Anthropic, `MAX_TOKENS`, safety or other stops and a
+  blocked prompt are permanent; invalid JSON is transient. 408/409/429/5xx are transient (429
+  covers both per-minute and daily quota); other 4xx permanent. SDK retries limited to one.
+- **Schema:** nested models inlined and `default` keys dropped before sending, keeping to the
+  JSON Schema subset Google documents.
+- **Embeddings:** task type `SEMANTIC_SIMILARITY` for now (Phase 2 may move to separate
+  query/document types, which needs an interface change). Vectors are normalized in code: Google's
+  docs require it below the native 3072 dimensions. The Developer API does not support
+  `auto_truncate=False`, so input over 6,000 characters (a conservative bound for the 2,048-token
+  limit) is rejected before sending, and a response flagged truncated is a permanent error.
+  Responses carry no token counts, so embedding tokens are estimated (characters / 4) and marked
+  `embedding_tokens_estimated` in the audit entry.
+- **Tests:** the SDK uses httpx2, so tests inject an httpx2 mock transport as for the other
+  providers. google-genai reads no base-URL variable, so `core.llm.GEMINI_BASE_URL` is a test-only
+  override that points unmocked requests at a closed local port.
+
+### 2026-12-15: Phase 1 — re-embedding when the embedding model changes
+- **Decision:** vectors from different embedding models (Gemini in development, OpenAI in
+  production) are never compared. `candidates.embedding_model` records each vector's model;
+  Phase 2 matching must filter on it, and switching models means re-embedding stored candidates.
+- **Alternatives:** one model everywhere (costs money in development); a dimension or table per
+  model (schema change the MVP does not need).
+- **Trade-off:** no re-embedding job exists yet; development data is synthetic and can be
+  regenerated, so one is deferred until real data needs it.
+
+### 2026-12-15: Phase 1 — queue topology and retry policy (draft)
+- **Decision:** one direct exchange; quorum queues `resume.parse`, `resume.parse.retry.<delay>ms`
+  (message TTL, then dead-lettered back to `resume.parse`) and `resume.parse.dlq`. Delays come
+  from `RESUME_PARSE_RETRY_DELAYS_MS` (default 10 s, 60 s); attempts = 1 + number of delays, counted
+  in an `x-attempt` header. The main queue dead-letters rejected messages (malformed bodies, or a
+  failure while routing a failure) to the DLQ. Publishes use confirms and `mandatory`.
+- **Why:** delayed retries without the delayed-message plugin; nothing is lost silently.
+- **Alternatives:** the delayed-message exchange plugin (extra plugin to install); requeue with
+  immediate redelivery (hammers a rate-limited provider); SDK-only retries (lost on worker restart).
+- **Trade-off:** queue arguments cannot change in place, so retry queues are named by delay;
+  changing the main queue's arguments means deleting it once (done locally when the DLX was added).
+
+### 2026-12-15: Phase 1 — failure classification and idempotency (draft)
+- **Decision:** transient (LLM timeouts, connection errors, 408/409/429/5xx, malformed structured
+  output, database or storage I/O) goes to the next retry queue; permanent (invalid, empty,
+  image-only or over-long PDFs, refusals and safety blocks, truncated output, other 4xx, an empty
+  profile, anything unexpected) and exhausted retries set `parse_failed`, write a
+  `resume.parse_failed` audit entry (error type, attempts; no resume content) and go to the DLQ.
+  Messages are acked only after the outcome is stored or re-published. The worker skips any
+  application not in stage `received`, and re-checks the stage under a row lock before writing.
+- **Why:** retrying a permanent error wastes quota and delays the failure signal; at-least-once
+  delivery needs idempotent processing.
+- **Trade-off:** a duplicate delivery racing the first can cost one extra LLM call; the row lock
+  keeps the stored result single.
+
+### 2026-12-15: Phase 1 — storage, PDF text and `resume_text` (draft)
+- **Decision:** resumes are stored under `resumes/<agency_id>/<random>.pdf` (never the uploaded file
+  name) with atomic writes; keys that escape the storage root are rejected. Text extraction uses
+  pypdf, at most 20 pages and 50,000 characters, and never truncates: over-limit, encrypted, invalid
+  or text-free PDFs fail permanently (no OCR in the MVP). The extracted text is stored in
+  `candidates.resume_text` (SPEC §3 amended) so Phase 2 can check evidence quotes against it.
+- **Alternatives:** re-extract text in Phase 2 (two extractions can disagree); OCR (more machinery).
+- **Trade-off:** scanned resumes are rejected until OCR is added.
+
+### 2026-12-15: Phase 1 — `core/llm.py` design (draft)
+- **Decision:** one module behind the LLM and embedding interfaces. Default LLM
+  `claude-haiku-5-5` at low effort, configurable. Structured output is checked for stop reasons
+  (refusal, truncation, safety) before validation, so those are permanent rather than retried. SDK
+  retries are limited to one, as the queue handles longer outages. Each call is traced in Langfuse
+  (when keys are set) and logged with tokens, latency and cost; prompts and outputs never appear in
+  logs. Costs come from a list-price table; unknown models log no cost.
+- **Tests:** the anthropic, openai and google-genai SDKs send requests through httpx2, which httpx
+  mocking libraries cannot intercept, so tests inject an httpx2 mock transport. A suite-wide guard
+  points every SDK at a closed local port and removes provider keys, so an unmocked call fails
+  locally instead of reaching a paid API.
+- **Trade-off:** the price table needs updating when list prices change.
+
+### 2026-12-15: Phase 1 — synthetic data generator (draft)
+- **Decision:** `backend/scripts/generate_synthetic_data.py` writes 30 resumes (Indian names and
+  cities via Faker en_IN, four layouts: classic, two-column, table, minimal), 5 JDs as `POST /jobs`
+  bodies, 4 bad files and a `manifest.json` with the ground truth, into git-ignored `data/`.
+  Deterministic: the same seed gives byte-identical files.
+- **Manifest = what the PDF prints:** the first real run showed the manifest recorded a summary
+  for the table layout (which prints none) and highlights without the full stops the minimal layout
+  prints. Fixed the same day: renderers and manifest share helpers, the PDFs stay byte-identical,
+  and a test checks every manifest value appears in each PDF as written
+  (`evals/results/2026-12-15-phase1-parse-gemini.md`).
