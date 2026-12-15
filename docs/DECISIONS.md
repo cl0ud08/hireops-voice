@@ -96,3 +96,19 @@ One entry per non-trivial choice. Rewrite in your own words over time: these are
 - **Alternatives:** gitleaks (broader detection, one more tool); CI on PRs only (no signal for `main`).
 - **Trade-off:** `detect-private-key` catches private keys but not API tokens; `.gitignore`,
   required-env settings and review cover the rest.
+
+### 2026-12-15: Phase 1 — known limitations (accepted MVP trade-offs)
+- **Unauthenticated uploads:** `POST /jobs` and uploads have no auth until Phase 4; they act on the
+  single seeded agency as actor `api:anonymous`. Acceptable because the API runs on localhost only.
+  `current_agency_id()` in `api/deps.py` is the one place Phase 4 replaces.
+- **No candidate de-duplication:** every upload creates a new candidate row, even for a person who
+  already applied to another job. Merging candidates (e.g. by email after parsing) is deferred.
+- **No transactional outbox:** the upload commits its rows, then publishes `resume.parse`. If the
+  publish fails, the client gets 503 with the application id and the application stays `received`.
+  An outbox table (not in SPEC) would close this gap; deferred.
+- **Uploads without Content-Length are fully received before rejection:** Starlette applies no size
+  limit to uploaded files. The endpoint rejects early on `Content-Length` and enforces the exact limit
+  while reading, but a client that omits the header is received in full first. Fix in Phase 9 with a
+  reverse-proxy body size limit (e.g. nginx `client_max_body_size`).
+- **Lazy broker connection:** the API connects to RabbitMQ on the first upload (so it can start, and
+  `/health` can report RabbitMQ as down, without RabbitMQ). The first upload is slightly slower.
