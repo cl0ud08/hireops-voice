@@ -486,6 +486,7 @@ class GeminiProvider:
     Interactions API stores free-tier requests for a day by default)."""
 
     name = "gemini"
+    free_tier = True  # billed nothing; costs are logged as estimated paid-tier cost
 
     def __init__(
         self,
