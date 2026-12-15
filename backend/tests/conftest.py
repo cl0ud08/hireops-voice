@@ -70,7 +70,15 @@ def test_settings(tmp_path_factory: pytest.TempPathFactory) -> Settings:
     test_url = url.set(database=test_name).render_as_string(hide_password=False)
     command.upgrade(alembic_config(test_url), "head")
     return settings.model_copy(
-        update={"database_url": test_url, "storage_dir": tmp_path_factory.mktemp("storage")}
+        update={
+            "database_url": test_url,
+            "storage_dir": tmp_path_factory.mktemp("storage"),
+            # Never use real provider or Langfuse credentials from .env in tests.
+            "anthropic_api_key": None,
+            "openai_api_key": None,
+            "langfuse_public_key": None,
+            "langfuse_secret_key": None,
+        }
     )
 
 
@@ -112,6 +120,23 @@ def db(test_settings: Settings) -> Db:
     database = Db(test_settings.database_url)
     database.execute(f"TRUNCATE {_DOMAIN_TABLES} RESTART IDENTITY CASCADE")
     return database
+
+
+# A closed local port: any provider request a test forgot to mock fails instead of going out.
+UNREACHABLE_API = "http://127.0.0.1:9"
+
+
+@pytest.fixture(autouse=True)
+def _no_real_llm_calls(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Point both SDKs at a closed port and drop provider credentials from the environment.
+
+    The anthropic/openai SDKs use httpx2, so httpx mocking libraries cannot intercept them;
+    tests inject an httpx2 MockTransport instead, and this guard catches anything unmocked.
+    """
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", UNREACHABLE_API)
+    monkeypatch.setenv("OPENAI_BASE_URL", UNREACHABLE_API)
+    for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
 
 
 @pytest.fixture

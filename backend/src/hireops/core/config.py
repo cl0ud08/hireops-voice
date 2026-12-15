@@ -6,6 +6,7 @@ instead of silently falling back to credentials baked into the code.
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -31,6 +32,17 @@ class Settings(BaseSettings):
     langfuse_public_key: str | None = None
     langfuse_secret_key: SecretStr | None = None
     langfuse_base_url: str = "https://cloud.langfuse.com"
+
+    # LLM (all calls go through hireops.core.llm). Anthropic primary, OpenAI alternative.
+    llm_provider: Literal["anthropic", "openai"] = "anthropic"
+    llm_model: str = "claude-haiku-5-5"
+    llm_effort: Literal["low", "medium", "high"] = "low"
+    llm_timeout_seconds: float = Field(default=60.0, gt=0)
+    openai_llm_model: str | None = None  # required only when LLM_PROVIDER=openai
+    anthropic_api_key: SecretStr | None = None
+    # Required by the parsing worker: embeddings always use OpenAI.
+    openai_api_key: SecretStr | None = None
+    embedding_model: str = "text-embedding-3-small"
 
     # Resume storage: local filesystem in development (S3 in Phase 9). Relative to the repo root.
     storage_dir: Path = Path("data/uploads")
