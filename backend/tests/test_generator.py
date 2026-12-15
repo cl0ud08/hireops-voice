@@ -1,6 +1,7 @@
 """The synthetic data generator: counts, determinism, content and the deliberately bad files."""
 
 import json
+import re
 from collections import Counter
 from pathlib import Path
 
@@ -8,7 +9,14 @@ import pytest
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
-from scripts.generate_synthetic_data import LAYOUTS, ROLES, generate
+from hireops.core.pdf_text import extract_text
+from scripts.generate_synthetic_data import (
+    LAYOUTS,
+    LAYOUTS_WITHOUT_SUMMARY,
+    ROLES,
+    generate,
+    make_resumes,
+)
 
 REQUIRED_JD_FIELDS = {"title", "jd_text", "must_haves", "nice_to_haves", "screening_questions"}
 
@@ -76,6 +84,40 @@ def test_resume_text_contains_manifest_facts(out: Path, manifest: dict) -> None:
         assert resume["email"] in text, resume["file"]
         assert resume["phone"] in text, resume["file"]
         assert resume["skills"][0] in text, resume["file"]
+
+
+def _printed(path: Path) -> str:
+    """The worker's own text extraction, with whitespace (line wrapping) collapsed."""
+    return re.sub(r"\s+", " ", extract_text(path.read_bytes()))
+
+
+def test_manifest_matches_what_each_layout_prints(out: Path, manifest: dict) -> None:
+    """The manifest is the parser's ground truth: every value in it must appear in the PDF as
+    written (punctuation included), and nothing the PDF lacks may appear in it."""
+    originals = {f"resumes/{r.file}": r for r in make_resumes(manifest["seed"], 30)}
+    for resume in manifest["resumes"]:
+        tag, layout = resume["file"], resume["layout"]
+        text = _printed(out / tag)
+        assert resume["name"].lower() in text.lower(), tag  # minimal prints it upper-case
+        expected = [resume["email"], resume["phone"], resume["location"], resume["current_title"]]
+        expected += resume["skills"] + resume["languages"]
+        for job in resume["experience"]:
+            expected += [job["company"], job["title"], str(job["start_year"]), *job["highlights"]]
+            for highlight in job["highlights"]:
+                # Recorded punctuation is exactly what is printed: no full stop added or lost.
+                assert highlight.endswith(".") == (layout == "minimal"), (tag, highlight)
+        for edu in resume["education"]:
+            expected += [str(edu["degree"]), str(edu["institution"]), str(edu["year"])]
+        for value in expected:
+            assert value in text, (tag, layout, value)
+
+        summary = originals[tag].summary
+        if layout in LAYOUTS_WITHOUT_SUMMARY:
+            assert resume["summary"] is None, tag
+            assert summary not in text, tag
+        else:
+            assert resume["summary"] == summary and summary in text, tag
+    assert {r["layout"] for r in manifest["resumes"] if r["summary"] is None} == {"table"}
 
 
 def test_contact_details_are_fictional(manifest: dict) -> None:

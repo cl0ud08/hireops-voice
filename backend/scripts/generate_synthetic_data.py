@@ -375,13 +375,38 @@ def _contact(resume: Resume) -> str:
     return f"{resume.email} | {resume.phone} | {resume.location}"
 
 
+# What each layout prints, shared by the renderers and the manifest so the two cannot drift:
+# the manifest is the ground truth for what a parser can find in each PDF.
+LAYOUTS_WITHOUT_SUMMARY = frozenset({"table"})
+
+
+def printed_highlights(layout: str, job: Job) -> list[str]:
+    """Highlights as the layout prints them: the minimal layout writes them as sentences."""
+    if layout == "minimal":
+        return [f"{highlight}." for highlight in job.highlights]
+    return list(job.highlights)
+
+
+def printed_summary(resume: Resume) -> str | None:
+    return None if resume.layout in LAYOUTS_WITHOUT_SUMMARY else resume.summary
+
+
+def manifest_entry(resume: Resume) -> dict:
+    """The resume as printed in its PDF (the name's case aside: minimal prints it upper-case)."""
+    entry = {**asdict(resume), "file": f"resumes/{resume.file}"}
+    entry["summary"] = printed_summary(resume)
+    for job_entry, job in zip(entry["experience"], resume.experience, strict=True):
+        job_entry["highlights"] = printed_highlights(resume.layout, job)
+    return entry
+
+
 def _experience_flow(resume: Resume, date_style: int) -> list:
     flow = []
     for job in resume.experience:
         flow.append(
             Paragraph(f"<b>{job.title}</b>, {job.company} ({_years(job, date_style)})", _BODY)
         )
-        flow += [Paragraph(f"- {h}", _BODY) for h in job.highlights]
+        flow += [Paragraph(f"- {h}", _BODY) for h in printed_highlights(resume.layout, job)]
         flow.append(Spacer(1, 3))
     return flow
 
@@ -461,7 +486,7 @@ def _render_table(resume: Resume, path: Path) -> None:
                 Paragraph(job.company, _SMALL),
                 Paragraph(job.title, _SMALL),
                 _years(job, 2),
-                Paragraph("<br/>".join(job.highlights), _SMALL),
+                Paragraph("<br/>".join(printed_highlights(resume.layout, job)), _SMALL),
             ]
             for job in resume.experience
         ],
@@ -495,7 +520,7 @@ def _render_minimal(resume: Resume, path: Path) -> None:
     ]
     for job in resume.experience:
         lines.append(Paragraph(f"{_years(job, 2)}: {job.title} at {job.company}", _SMALL))
-        lines.append(Paragraph(". ".join(job.highlights) + ".", _SMALL))
+        lines.append(Paragraph(" ".join(printed_highlights(resume.layout, job)), _SMALL))
     lines.append(Spacer(1, 6))
     lines += [
         Paragraph(f"Education: {e['degree']}, {e['institution']}, {e['year']}", _SMALL)
@@ -554,9 +579,14 @@ def generate(out: Path, seed: int = 42, count: int = 30) -> dict:
 
     manifest = {
         "seed": seed,
-        "note": "Synthetic data. Every person, company, email and phone number is fictional.",
+        "note": (
+            "Synthetic data. Every person, company, email and phone number is fictional. "
+            "Resume fields record what each PDF prints: summary is null where the layout has "
+            "none (table), highlights carry the layout's punctuation (minimal: full stops), "
+            "and names are in proper case although the minimal layout prints them upper-case."
+        ),
         "jds": jd_files,
-        "resumes": [{**asdict(r), "file": f"resumes/{r.file}"} for r in resumes],
+        "resumes": [manifest_entry(r) for r in resumes],
         "bad_files": _write_bad_files(out / "bad", out / "resumes" / resumes[0].file),
     }
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
