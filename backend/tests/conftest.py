@@ -129,14 +129,23 @@ UNREACHABLE_API = "http://127.0.0.1:9"
 
 @pytest.fixture(autouse=True)
 def _no_real_llm_calls(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Point both SDKs at a closed port and drop provider credentials from the environment.
+    """Point every SDK at a closed port and drop provider credentials from the environment.
 
-    The anthropic/openai SDKs use httpx2, so httpx mocking libraries cannot intercept them;
-    tests inject an httpx2 MockTransport instead, and this guard catches anything unmocked.
+    The anthropic, openai and google-genai SDKs use httpx2, so httpx mocking libraries cannot
+    intercept them; tests inject an httpx2 MockTransport instead, and this guard catches
+    anything unmocked.
     """
     monkeypatch.setenv("ANTHROPIC_BASE_URL", UNREACHABLE_API)
     monkeypatch.setenv("OPENAI_BASE_URL", UNREACHABLE_API)
-    for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY"):
+    # google-genai reads no base-URL variable, so core.llm has a module-level override.
+    monkeypatch.setattr("hireops.core.llm.GEMINI_BASE_URL", UNREACHABLE_API)
+    for name in (
+        "ANTHROPIC_API_KEY",
+        "ANTHROPIC_AUTH_TOKEN",
+        "OPENAI_API_KEY",
+        "GEMINI_API_KEY",
+        "GOOGLE_API_KEY",
+    ):
         monkeypatch.delenv(name, raising=False)
 
 

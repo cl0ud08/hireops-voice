@@ -3,10 +3,11 @@
 Each call is traced (Langfuse, when configured) and logged with model, tokens, latency and
 cost. Outputs that feed code are Pydantic models via the providers' structured-output APIs.
 
-Providers (the agreed interfaces): Anthropic (primary) and OpenAI (alternative) for LLM calls;
-OpenAI `text-embedding-3-small` for embeddings. SDK exceptions are mapped to
-LLMTransientError (retry later) or LLMPermanentError (the same input will fail again), so
-callers never import an SDK.
+Providers (the agreed interfaces): Anthropic (primary) and OpenAI (alternative) for LLM calls,
+OpenAI `text-embedding-3-small` for embeddings, and the Gemini free tier for both in development
+(synthetic data only: Google may use free-tier inputs and outputs, so Gemini is refused when
+ENVIRONMENT=production). SDK exceptions are mapped to LLMTransientError (retry later) or
+LLMPermanentError (the same input will fail again), so callers never import an SDK.
 """
 
 import functools
@@ -20,6 +21,9 @@ from typing import Any, Protocol
 import anthropic
 import httpx2
 import openai
+from google import genai
+from google.genai import errors as genai_errors
+from google.genai import types as genai_types
 from langfuse import Langfuse
 from pydantic import BaseModel, ValidationError
 
@@ -39,7 +43,18 @@ PRICES_USD_PER_MTOK: dict[str, tuple[float, float]] = {
     "claude-sonnet-5-5": (2.00, 10.00),
     "claude-opus-5-5": (4.00, 20.00),
     "text-embedding-3-small": (0.02, 0.0),
+    # Gemini paid (Standard) tier list prices, confirmed on the official pricing page on
+    # 2026-12-15; output includes thinking tokens. The free tier is billed $0, so these give
+    # an "estimated paid-tier cost" (see Usage.cost_label).
+    "gemini-3.5-flash-lite": (0.30, 2.50),
+    "gemini-embedding-001": (0.15, 0.0),
 }
+
+COST_LABEL = "cost_usd"
+FREE_TIER_COST_LABEL = "estimated_paid_tier_cost_usd"
+
+# Tests point this at a closed local port (the google-genai SDK reads no base-URL variable).
+GEMINI_BASE_URL: str | None = None
 
 _TRANSIENT_STATUS = {408, 409, 429}
 
@@ -70,6 +85,10 @@ class Usage(BaseModel):
     output_tokens: int
     latency_ms: int
     cost_usd: float | None
+    # "cost_usd" for billed calls; "estimated_paid_tier_cost_usd" for free-tier calls, which cost
+    # nothing now: the figure is what the same call would cost on the paid tier.
+    cost_label: str = COST_LABEL
+    tokens_estimated: bool = False  # True when the provider did not report token counts
 
 
 class LLMResult[T: BaseModel](BaseModel):
@@ -115,6 +134,14 @@ def classify_sdk_error(exc: Exception) -> LLMError:
         if status >= 500 or status in _TRANSIENT_STATUS:
             return LLMTransientError(name)
         return LLMPermanentError(name)
+    if isinstance(exc, genai_errors.APIError):
+        status = exc.code or 0
+        name = f"Gemini {exc.status or type(exc).__name__} ({status})"
+        if status >= 500 or status in _TRANSIENT_STATUS:
+            return LLMTransientError(name)  # 429 covers per-minute and daily quota
+        return LLMPermanentError(name)
+    if isinstance(exc, httpx2.TransportError):
+        return LLMTransientError(type(exc).__name__)  # Gemini SDK: connection errors, timeouts
     if isinstance(exc, ValidationError):
         return LLMTransientError("output failed schema validation")
     return LLMPermanentError(type(exc).__name__)
@@ -187,7 +214,15 @@ class _Call:
         self._observation = self._observation_cm.__enter__()
         return self
 
-    def finish(self, *, output: Any, input_tokens: int, output_tokens: int) -> Usage:
+    def finish(
+        self,
+        *,
+        output: Any,
+        input_tokens: int,
+        output_tokens: int,
+        free_tier: bool = False,
+        tokens_estimated: bool = False,
+    ) -> Usage:
         usage = Usage(
             provider=self._provider,
             model=self._model,
@@ -195,23 +230,31 @@ class _Call:
             output_tokens=output_tokens,
             latency_ms=round((time.perf_counter() - self._started) * 1000),
             cost_usd=cost_usd(self._model, input_tokens, output_tokens),
+            cost_label=FREE_TIER_COST_LABEL if free_tier else COST_LABEL,
+            tokens_estimated=tokens_estimated,
         )
         if self._observation is not None:
             self._observation.update(
                 output=output,
                 usage_details={"input": input_tokens, "output": output_tokens},
                 cost_details={"total": usage.cost_usd} if usage.cost_usd is not None else None,
+                metadata={
+                    "cost_label": usage.cost_label,
+                    "tokens_estimated": usage.tokens_estimated,
+                },
             )
         if usage.cost_usd is None:
             logger.warning("no price configured for model %s; cost not recorded", self._model)
         logger.info(
-            "llm call ok op=%s provider=%s model=%s in=%d out=%d latency_ms=%d cost_usd=%s",
+            "llm call ok op=%s provider=%s model=%s in=%d%s out=%d latency_ms=%d %s=%s",
             self._operation,
             self._provider,
             self._model,
             input_tokens,
+            " (estimated)" if tokens_estimated else "",
             output_tokens,
             usage.latency_ms,
+            usage.cost_label,
             usage.cost_usd,
         )
         return usage
@@ -384,6 +427,125 @@ class OpenAIProvider:
         return LLMResult[schema](output=parsed, usage=usage)
 
 
+def _gemini_client(
+    api_key: str, timeout_seconds: float, http_client: httpx2.AsyncClient | None
+) -> genai.Client:
+    return genai.Client(
+        api_key=api_key,
+        http_options=genai_types.HttpOptions(
+            base_url=GEMINI_BASE_URL,
+            timeout=round(timeout_seconds * 1000),  # milliseconds
+            retry_options=genai_types.HttpRetryOptions(attempts=1 + SDK_MAX_RETRIES),
+            # tests pass a client with a mock transport (the SDK uses httpx2)
+            httpx_async_client=http_client,
+        ),
+    )
+
+
+def _inline_refs(node: Any, defs: dict[str, Any]) -> Any:
+    if isinstance(node, dict):
+        if "$ref" in node:
+            return _inline_refs(defs[node["$ref"].rsplit("/", 1)[1]], defs)
+        out = {k: _inline_refs(v, defs) for k, v in node.items() if k not in ("$defs", "default")}
+        if out.get("type") == "object" and "properties" in out:
+            out.setdefault("additionalProperties", False)
+        return out
+    if isinstance(node, list):
+        return [_inline_refs(item, defs) for item in node]
+    return node
+
+
+@functools.cache
+def gemini_schema(schema: type[BaseModel]) -> dict[str, Any]:
+    """The model's JSON schema in a form Gemini's `response_json_schema` documents.
+
+    Nested models are inlined ($defs/$ref removed) and `default` keys dropped (not among
+    Gemini's documented keywords). Our models are not recursive, so inlining terminates.
+    """
+    return _inline_refs(schema.model_json_schema(), schema.model_json_schema().get("$defs", {}))
+
+
+class GeminiProvider:
+    """Gemini via `generate_content` (Google calls it legacy but fully supported; the newer
+    Interactions API stores free-tier requests for a day by default)."""
+
+    name = "gemini"
+
+    def __init__(
+        self,
+        *,
+        model: str,
+        effort: str,
+        tracer: Tracer,
+        api_key: str,
+        timeout_seconds: float = 60.0,
+        max_tokens: int = DEFAULT_MAX_TOKENS,
+        http_client: httpx2.AsyncClient | None = None,
+    ) -> None:
+        self.model = model
+        self._effort = effort
+        self._tracer = tracer
+        self._max_tokens = max_tokens
+        self._client = _gemini_client(api_key, timeout_seconds, http_client)
+
+    async def structured[T: BaseModel](
+        self, *, system: str, user: str, schema: type[T], operation: str
+    ) -> LLMResult[T]:
+        config = genai_types.GenerateContentConfig(
+            system_instruction=system,
+            response_mime_type="application/json",
+            response_json_schema=gemini_schema(schema),
+            thinking_config=genai_types.ThinkingConfig(thinking_level=self._effort),
+            max_output_tokens=self._max_tokens,
+        )
+        with _Call(
+            self._tracer,
+            operation=operation,
+            provider=self.name,
+            model=self.model,
+            input={"system": system, "contents": user},
+        ) as call:
+            response = await self._client.aio.models.generate_content(
+                model=self.model, contents=user, config=config
+            )
+            # Check why generation stopped before validating, as for Anthropic: a blocked or
+            # truncated response is permanent, not a retryable schema error.
+            feedback = response.prompt_feedback
+            if feedback is not None and feedback.block_reason:
+                raise LLMPermanentError(f"prompt blocked ({_name(feedback.block_reason)})")
+            if not response.candidates:
+                raise LLMTransientError("no candidates in response")
+            candidate = response.candidates[0]
+            reason = candidate.finish_reason
+            if reason == genai_types.FinishReason.MAX_TOKENS:
+                raise LLMPermanentError("output truncated at max_output_tokens")
+            if reason not in (None, genai_types.FinishReason.STOP):
+                raise LLMPermanentError(f"generation stopped ({_name(reason)})")
+            parts = candidate.content.parts if candidate.content else None
+            text = "".join(p.text for p in parts or [] if p.text and not p.thought)
+            if not text:
+                raise LLMTransientError("no structured output in response")
+            parsed = schema.model_validate_json(text)  # ValidationError -> transient
+            meta = response.usage_metadata
+            usage = call.finish(
+                output=parsed.model_dump(mode="json"),
+                input_tokens=(meta.prompt_token_count or 0) if meta else 0,
+                # Thinking tokens are billed as output.
+                output_tokens=(
+                    (meta.candidates_token_count or 0) + (meta.thoughts_token_count or 0)
+                    if meta
+                    else 0
+                ),
+                free_tier=True,
+                tokens_estimated=meta is None,
+            )
+        return LLMResult[schema](output=parsed, usage=usage)
+
+
+def _name(value: Any) -> str:
+    return getattr(value, "name", None) or str(value)
+
+
 class OpenAIEmbeddings:
     name = "openai"
 
@@ -434,7 +596,27 @@ def _secret(value: Any) -> str | None:
     return value.get_secret_value() if value is not None else None
 
 
+def _gemini_key(settings: Settings, setting: str) -> str:
+    """The Gemini key, refusing the free tier in production (Google may use its data)."""
+    if settings.environment == "production":
+        raise LLMConfigError(
+            f"{setting}=gemini uses the Gemini free tier, which is refused when"
+            " ENVIRONMENT=production: Google may use free-tier inputs and outputs"
+        )
+    if settings.gemini_api_key is None:
+        raise LLMConfigError(f"{setting}=gemini requires GEMINI_API_KEY")
+    return settings.gemini_api_key.get_secret_value()
+
+
 def create_llm(settings: Settings, tracer: Tracer) -> LLMProvider:
+    if settings.llm_provider == "gemini":
+        return GeminiProvider(
+            model=settings.gemini_llm_model,
+            effort=settings.llm_effort,
+            tracer=tracer,
+            api_key=_gemini_key(settings, "LLM_PROVIDER"),
+            timeout_seconds=settings.llm_timeout_seconds,
+        )
     if settings.llm_provider == "openai":
         if not settings.openai_llm_model:
             raise LLMConfigError("LLM_PROVIDER=openai requires OPENAI_LLM_MODEL")
