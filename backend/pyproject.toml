@@ -41,4 +41,6 @@ select = ["E", "F", "I", "UP", "B", "ASYNC"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Lets tests import backend/scripts (e.g. the synthetic data generator).
+pythonpath = ["."]
 addopts = "-ra --strict-markers"
