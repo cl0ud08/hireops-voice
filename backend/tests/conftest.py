@@ -22,7 +22,7 @@ from alembic.config import Config
 from sqlalchemy.engine import URL, make_url
 
 from hireops.core.config import Settings, get_settings
-from hireops.workers.broker import RESUME_PARSE, RESUME_PARSE_DLQ, Topology
+from hireops.workers.broker import RESUME_PARSE, RESUME_PARSE_DLQ, Topology, declare
 
 _SAFE_DB_NAME = re.compile(r"^[A-Za-z0-9_]+_test$")
 ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
@@ -145,11 +145,19 @@ async def delete_topology(url: str, topology: Topology) -> None:
         await channel.exchange_delete(topology.exchange)
 
 
-async def get_all(url: str, queue_name: str) -> list[aio_pika.abc.AbstractIncomingMessage]:
-    """Consume (and acknowledge) every message currently in a queue."""
+async def get_all(
+    url: str, queue_name: str, declare_topology: Topology | None = None
+) -> list[aio_pika.abc.AbstractIncomingMessage]:
+    """Consume (and acknowledge) every message currently in a queue.
+
+    With `declare_topology`, the queues are declared first, so a test can assert "no messages"
+    even when nothing was ever published (declaring is idempotent).
+    """
     connection = await aio_pika.connect(url)
     async with connection:
         channel = await connection.channel()
+        if declare_topology is not None:
+            await declare(channel, declare_topology)
         queue = await channel.get_queue(queue_name, ensure=False)
         messages = []
         while (message := await queue.get(no_ack=True, fail=False)) is not None:
@@ -166,7 +174,7 @@ class Rabbit:
 
     def messages(self, routing_key: str = RESUME_PARSE) -> list[dict[str, Any]]:
         received = asyncio.run(
-            get_all(self.settings.rabbitmq_url, self.topology.queue(routing_key))
+            get_all(self.settings.rabbitmq_url, self.topology.queue(routing_key), self.topology)
         )
         return [
             {
@@ -192,3 +200,37 @@ def rabbit(test_settings: Settings) -> Iterator[Rabbit]:
     )
     yield Rabbit(settings, topology)
     asyncio.run(delete_topology(settings.rabbitmq_url, topology))
+
+
+# --- API ---------------------------------------------------------------------------------------
+
+
+class Api:
+    """A running app (lifespan entered) wired to isolated test infrastructure."""
+
+    def __init__(self, client, settings: Settings, rabbit: Rabbit, db: Db) -> None:
+        self.client = client
+        self.settings = settings
+        self.rabbit = rabbit
+        self.db = db
+
+    def create_job(self, **overrides: Any) -> str:
+        body = {
+            "title": "Backend Engineer (Python)",
+            "jd_text": "Build APIs in Python and PostgreSQL.",
+            "must_haves": ["Python", "PostgreSQL"],
+        } | overrides
+        response = self.client.post("/jobs", json=body)
+        assert response.status_code == 201, response.text
+        return response.json()["id"]
+
+
+@pytest.fixture
+def api(rabbit: Rabbit, db: Db, tmp_path: Path) -> Iterator[Api]:
+    from fastapi.testclient import TestClient
+
+    from hireops.api.main import create_app
+
+    settings = rabbit.settings.model_copy(update={"storage_dir": tmp_path / "storage"})
+    with TestClient(create_app(settings)) as client:
+        yield Api(client, settings, rabbit, db)
