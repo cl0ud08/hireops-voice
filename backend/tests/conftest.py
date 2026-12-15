@@ -76,6 +76,7 @@ def test_settings(tmp_path_factory: pytest.TempPathFactory) -> Settings:
             # Never use real provider or Langfuse credentials from .env in tests.
             "anthropic_api_key": None,
             "openai_api_key": None,
+            "gemini_api_key": None,
             "langfuse_public_key": None,
             "langfuse_secret_key": None,
         }

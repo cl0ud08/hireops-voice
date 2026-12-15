@@ -33,16 +33,21 @@ class Settings(BaseSettings):
     langfuse_secret_key: SecretStr | None = None
     langfuse_base_url: str = "https://cloud.langfuse.com"
 
-    # LLM (all calls go through hireops.core.llm). Anthropic primary, OpenAI alternative.
-    llm_provider: Literal["anthropic", "openai"] = "anthropic"
-    llm_model: str = "claude-haiku-5-5"
+    # LLM and embeddings (all calls go through hireops.core.llm). Anthropic primary, OpenAI
+    # alternative; Gemini free tier for development with synthetic data only (refused when
+    # ENVIRONMENT=production). Defaults here are the production choice; .env.example picks Gemini.
+    llm_provider: Literal["anthropic", "openai", "gemini"] = "anthropic"
+    llm_model: str = "claude-haiku-5-5"  # Anthropic model
     llm_effort: Literal["low", "medium", "high"] = "low"
     llm_timeout_seconds: float = Field(default=60.0, gt=0)
     openai_llm_model: str | None = None  # required only when LLM_PROVIDER=openai
+    gemini_llm_model: str = "gemini-3.5-flash-lite"
+    embedding_provider: Literal["openai", "gemini"] = "openai"
+    embedding_model: str = "text-embedding-3-small"  # OpenAI embedding model
+    gemini_embedding_model: str = "gemini-embedding-001"
     anthropic_api_key: SecretStr | None = None
-    # Required by the parsing worker: embeddings always use OpenAI.
     openai_api_key: SecretStr | None = None
-    embedding_model: str = "text-embedding-3-small"
+    gemini_api_key: SecretStr | None = None
 
     # Resume storage: local filesystem in development (S3 in Phase 9). Relative to the repo root.
     storage_dir: Path = Path("data/uploads")
