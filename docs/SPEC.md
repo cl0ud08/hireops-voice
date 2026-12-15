@@ -40,11 +40,14 @@ subscriptions and billing are out of scope.
 
 - `agencies` (id, name, created_at)
 - `users` (id, agency_id, email, password_hash, role, is_active, created_at)
-- `jobs` (id, agency_id, title, jd_text, must_haves jsonb, nice_to_haves jsonb, screening_questions jsonb, created_by, created_at)
+- `jobs` (id, agency_id, title, jd_text, must_haves jsonb, nice_to_haves jsonb, screening_questions jsonb, requirements jsonb, requirements_model, created_by, created_at)
+  - `requirements` is the scoring agent's requirement list (must/nice), extracted once per job and reused for every application, so all candidates for a job are scored against the same list
 - `candidates` (id, agency_id, name, email, phone, resume_url, resume_text, profile jsonb, embedding vector(1536), embedding_model, created_at)
   - `resume_text` is the text extracted from the resume; Phase 2 validates evidence quotes against it
 - `applications` (id, agency_id, job_id, candidate_id, stage, score float, rationale jsonb, created_at, updated_at)
-  - `stage` stored as text with a check constraint (easier to evolve than a Postgres enum)
+  - `stage` stored as text with a check constraint (easier to evolve than a Postgres enum).
+    Phase 1–2 stages: `received`, `parsed`, `parse_failed`, `scored`, `score_failed`
+  - `rationale` holds per-requirement verdicts with validated verbatim evidence quotes
 - `approvals` (id, agency_id, application_id, action, status, requested_at, decided_by, decided_at, slack_ts)
 - `calls` (id, agency_id, application_id, provider, status, started_at, ended_at, transcript jsonb,
   turn_latencies_ms int[], cost_inr numeric, recording_enabled bool default false, recording_url,
@@ -171,4 +174,6 @@ Acceptance criteria:
 ## 6. Open decisions (must be resolved before the named phase)
 - **Before Phase 4:** auth method (proposed: FastAPI-issued JWT in httpOnly cookie) and role set (proposed: `admin`, `recruiter`)
 - **Before Phase 7b:** confirm Pipecat's current Exotel support in official docs; if absent, decide on a custom serializer or temporary Twilio use
-- **Before Phase 2:** confirm definition of "deterministic eval" (proposed: non-LLM checks such as evidence-quote validation and schema checks, plus recorded LLM fixtures)
+- ~~**Before Phase 2:** confirm definition of "deterministic eval"~~ **Resolved 2026-12-15:** non-LLM
+  checks (evidence quotes exist verbatim in `resume_text`, schema validity, score ranges) plus recorded
+  LLM fixtures replayed in tests, run on every PR. Live LLM evals run manually (Gemini free tier).

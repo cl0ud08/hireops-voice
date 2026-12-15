@@ -230,3 +230,25 @@ One entry per non-trivial choice. Rewrite in your own words over time: these are
   prints. Fixed the same day: renderers and manifest share helpers, the PDFs stay byte-identical,
   and a test checks every manifest value appears in each PDF as written
   (`evals/results/2026-12-15-phase1-parse-gemini.md`).
+
+### 2026-12-15: Phase 2 — "deterministic eval" defined (SPEC §6 resolved)
+- **Decision:** deterministic evals are non-LLM checks (every evidence quote exists verbatim in
+  `resume_text`, outputs validate against their schemas, scores are in range) plus recorded LLM
+  responses (fixtures) replayed through the real scoring graph. They run on every PR. Live LLM evals
+  (precision@5, rank correlation, latency, cost) run manually with the Gemini free tier, via a
+  `workflow_dispatch`-only workflow; no repository secret and no schedule for now.
+- **Why:** per-PR checks must be free, fast and repeatable; live model quality is measured on demand.
+- **Alternatives:** live evals on every PR (cost, rate limits, flaky); a scheduled run (needs a
+  repository secret that sends data from CI).
+- **Trade-off:** a model or provider regression shows up only when a live run is made; a prompt
+  change shows up immediately, because fixtures are keyed by prompt and stop replaying.
+
+### 2026-12-15: Phase 2 — requirements stored per job
+- **Decision:** `jobs.requirements` (jsonb) and `jobs.requirements_model` (SPEC §3 amended). The
+  first scoring run for a job extracts the requirement list once, under a row lock, and every
+  application for that job is scored against it.
+- **Why:** extracting per application costs one extra LLM call per candidate and scores candidates
+  for the same job against slightly different lists, which makes rankings inconsistent.
+- **Alternatives:** use the recruiter's must-haves/nice-to-haves verbatim (misses requirements that
+  are only in the JD text); cache in Redis (lost on restart, not auditable).
+- **Trade-off:** editing a job's requirements later needs re-scoring; not built in the MVP.
