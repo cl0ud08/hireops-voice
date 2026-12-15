@@ -38,6 +38,8 @@ class ApplicationStage(StrEnum):
     RECEIVED = "received"
     PARSED = "parsed"
     PARSE_FAILED = "parse_failed"
+    SCORED = "scored"
+    SCORE_FAILED = "score_failed"
 
 
 def _uuid_pk() -> Mapped[uuid.UUID]:
@@ -81,6 +83,9 @@ class Job(Base):
     screening_questions: Mapped[list[str]] = mapped_column(
         JSONB, nullable=False, server_default=text("'[]'::jsonb")
     )
+    # Requirement list extracted once per job by the scoring agent (None until first scored).
+    requirements: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
+    requirements_model: Mapped[str | None] = mapped_column(Text)
     # References users once that table exists (Phase 4); free text until then.
     created_by: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = _created_at()
