@@ -11,11 +11,13 @@ LLMPermanentError (the same input will fail again), so callers never import an S
 """
 
 import functools
+import hashlib
 import json
 import logging
 import math
 import time
 from contextlib import AbstractContextManager, nullcontext
+from pathlib import Path
 from types import TracebackType
 from typing import Any, Protocol
 
@@ -735,3 +737,90 @@ def create_embedder(settings: Settings, tracer: Tracer) -> EmbeddingProvider:
         api_key=settings.openai_api_key.get_secret_value(),
         timeout_seconds=settings.llm_timeout_seconds,
     )
+
+
+# --- Recorded responses (fixtures) -------------------------------------------------------------
+#
+# Deterministic evals replay real, recorded LLM responses through the real code (SPEC §6). A
+# response is keyed by what the model was asked (operation, output schema, prompts), not by the
+# model name: changing a prompt or schema changes the key, so replay fails loudly until the
+# fixtures are re-recorded, while switching models does not invalidate the questions.
+
+RERECORD_HINT = "re-record fixtures: python -m evals.run --suite scoring --record"
+
+
+class FixtureMissingError(LLMPermanentError):
+    """No recorded response for this request: the prompt or schema changed."""
+
+
+def fixture_key(*, operation: str, schema: type[BaseModel], system: str, user: str) -> str:
+    request = {
+        "operation": operation,
+        "schema": schema.model_json_schema(),
+        "system": system,
+        "user": user,
+    }
+    canonical = json.dumps(request, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(canonical.encode()).hexdigest()[:24]
+
+
+class RecordingLLM:
+    """Calls the wrapped provider (traced as usual) and saves each response to `directory`."""
+
+    def __init__(self, inner: LLMProvider, directory: Path) -> None:
+        self._inner = inner
+        self._directory = directory
+        self.name = inner.name
+        self.model = inner.model
+
+    async def structured[T: BaseModel](
+        self, *, system: str, user: str, schema: type[T], operation: str
+    ) -> LLMResult[T]:
+        result = await self._inner.structured(
+            system=system, user=user, schema=schema, operation=operation
+        )
+        key = fixture_key(operation=operation, schema=schema, system=system, user=user)
+        record = {
+            "key": key,
+            "operation": operation,
+            "schema": schema.__name__,
+            "output": result.output.model_dump(mode="json"),
+            "usage": result.usage.model_dump(mode="json"),
+        }
+        self._directory.mkdir(parents=True, exist_ok=True)
+        (self._directory / f"{key}.json").write_text(
+            json.dumps(record, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+        )
+        return result
+
+
+class ReplayLLM:
+    """Answers from recorded responses only; never touches the network.
+
+    Usage (tokens, latency, cost) is the recorded one, so reports built from a replay match
+    the live run they were recorded from.
+    """
+
+    name = "replay"
+
+    def __init__(self, directory: Path, model: str = "replay") -> None:
+        self._directory = directory
+        self.model = model
+        self.calls = 0
+
+    async def structured[T: BaseModel](
+        self, *, system: str, user: str, schema: type[T], operation: str
+    ) -> LLMResult[T]:
+        key = fixture_key(operation=operation, schema=schema, system=system, user=user)
+        path = self._directory / f"{key}.json"
+        if not path.exists():
+            raise FixtureMissingError(
+                f"no recorded response for {operation} (key {key}): the prompt or schema "
+                f"changed; {RERECORD_HINT}"
+            )
+        self.calls += 1
+        record = json.loads(path.read_text())
+        return LLMResult[schema](
+            output=schema.model_validate(record["output"]),
+            usage=Usage.model_validate(record["usage"]),
+        )
