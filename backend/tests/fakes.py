@@ -23,6 +23,7 @@ from hireops.core.scoring import (
     Verdicts,
 )
 from hireops.workers.application_score import run as run_scorer
+from hireops.workers.approval_resume import run as run_resumer
 from hireops.workers.resume_parse import run
 
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
@@ -170,6 +171,23 @@ async def run_scorer_until(
     """Run only the real application.score worker until `done` holds."""
     await _run_until(
         [lambda stop, ready: run_scorer(settings, llm=llm, stop=stop, ready=ready)],
+        settings,
+        done,
+        within_seconds=within_seconds,
+        settle_seconds=settle_seconds,
+    )
+
+
+async def run_resumer_until(
+    settings: Settings,
+    done: Callable[[asyncpg.Connection], Awaitable[bool]],
+    *,
+    within_seconds: float = 30.0,
+    settle_seconds: float = 0.3,
+) -> None:
+    """Run only the real approval.resume worker (catch-up included) until `done` holds."""
+    await _run_until(
+        [lambda stop, ready: run_resumer(settings, stop=stop, ready=ready)],
         settings,
         done,
         within_seconds=within_seconds,

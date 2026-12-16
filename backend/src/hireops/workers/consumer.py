@@ -14,10 +14,11 @@ redelivery, never a loss; processors must therefore be idempotent.
 import asyncio
 import contextlib
 import logging
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Protocol
 
 import aio_pika
+import psycopg
 from aio_pika.abc import AbstractChannel, AbstractIncomingMessage
 from pydantic import ValidationError
 from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError
@@ -46,6 +47,8 @@ def is_transient(exc: BaseException) -> bool:
         return True
     if isinstance(exc, (OperationalError, InterfaceError)):
         return True  # database unreachable or connection lost
+    if isinstance(exc, psycopg.OperationalError):
+        return True  # the LangGraph checkpointer's pool (psycopg): includes PoolTimeout
     if isinstance(exc, DBAPIError) and exc.connection_invalidated:
         return True
     if isinstance(exc, FileNotFoundError):
@@ -167,8 +170,12 @@ async def serve[M: JobMessage](
     stop: asyncio.Event,
     ready: asyncio.Event | None = None,
     describe: str = "",
+    before_consume: Callable[[Processor[M]], Awaitable[None]] | None = None,
 ) -> None:
-    """Consume `job` until `stop` is set, then finish in-flight messages (bounded) and close."""
+    """Consume `job` until `stop` is set, then finish in-flight messages (bounded) and close.
+
+    `before_consume` runs once the processor exists and before the first message (e.g. a
+    catch-up pass)."""
     topology = Topology.from_settings(settings)
     engine = create_engine(settings.database_url)
     connection = await aio_pika.connect_robust(
@@ -179,6 +186,8 @@ async def serve[M: JobMessage](
         await channel.set_qos(prefetch_count=settings.worker_prefetch)
         await declare(channel, topology)
         processor = make_processor(create_sessionmaker(engine), channel, topology)
+        if before_consume is not None:
+            await before_consume(processor)
         consumer = Consumer(
             job=job, model=model, processor=processor, channel=channel, topology=topology
         )
