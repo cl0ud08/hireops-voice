@@ -16,7 +16,9 @@ LangGraph re-runs a node from its start when it resumes, so:
 Phase 3 stops after the decision (`call_approved` / `call_rejected`); Phase 7b adds place_call.
 """
 
+import asyncio
 import uuid
+from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from typing import Any, TypedDict
 
@@ -27,6 +29,7 @@ from langgraph.types import Command, interrupt
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from hireops.agent.checkpoint import open_checkpointer
 from hireops.db import audit
 from hireops.db.models import (
     Application,
@@ -218,3 +221,29 @@ class Pipeline:
             durability=DURABILITY,
         )
         return True
+
+
+class LazyPipeline:
+    """Opens the checkpointer on first use, so the API and workers start (and /health can
+    report it) while Postgres is down. One instance per process; `aclose()` on shutdown."""
+
+    def __init__(self, database_url: str, sessionmaker: async_sessionmaker[AsyncSession]) -> None:
+        self._database_url = database_url
+        self._sessionmaker = sessionmaker
+        self._stack = AsyncExitStack()
+        self._pipeline: Pipeline | None = None
+        self._lock = asyncio.Lock()
+
+    async def get(self) -> Pipeline:
+        if self._pipeline is None:
+            async with self._lock:
+                if self._pipeline is None:
+                    checkpointer = await self._stack.enter_async_context(
+                        open_checkpointer(self._database_url)
+                    )
+                    self._pipeline = Pipeline(checkpointer, self._sessionmaker)
+        return self._pipeline
+
+    async def aclose(self) -> None:
+        self._pipeline = None
+        await self._stack.aclose()

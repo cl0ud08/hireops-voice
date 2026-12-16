@@ -19,6 +19,7 @@ import asyncpg
 import pytest
 from alembic import command
 from alembic.config import Config
+from pydantic import SecretStr
 from sqlalchemy.engine import URL, make_url
 
 from hireops.core.config import Settings, get_settings
@@ -272,3 +273,47 @@ def api(rabbit: Rabbit, db: Db, tmp_path: Path) -> Iterator[Api]:
     settings = rabbit.settings.model_copy(update={"storage_dir": tmp_path / "storage"})
     with TestClient(create_app(settings)) as client:
         yield Api(client, settings, rabbit, db)
+
+
+# --- Slack (Phase 3) ---------------------------------------------------------------------------
+
+SLACK_SIGNING_SECRET = "test-signing-secret-not-real"
+SLACK_CHANNEL = "C0APPROVALS"
+SLACK_APPROVER = "U0APPROVER"
+
+
+@pytest.fixture
+def fake_slack() -> Iterator["FakeSlack"]:  # noqa: F821
+    from fake_slack import running_fake_slack
+
+    with running_fake_slack() as fake:
+        yield fake
+
+
+def slack_settings(settings: Settings, fake_slack_base_url: str) -> Settings:
+    return settings.model_copy(
+        update={
+            "slack_bot_token": SecretStr("xoxb-test-not-real"),
+            "slack_signing_secret": SecretStr(SLACK_SIGNING_SECRET),
+            "slack_approvals_channel_id": SLACK_CHANNEL,
+            "slack_approver_user_ids": [SLACK_APPROVER],
+            "slack_api_base_url": fake_slack_base_url,
+        }
+    )
+
+
+@pytest.fixture
+def slack_api(rabbit: Rabbit, db: Db, tmp_path: Path, fake_slack) -> Iterator[Api]:  # noqa: ANN001
+    """The app with Slack configured against the fake Slack server."""
+    from fastapi.testclient import TestClient
+
+    from hireops.api.main import create_app
+
+    settings = slack_settings(
+        rabbit.settings.model_copy(update={"storage_dir": tmp_path / "storage"}),
+        fake_slack.base_url,
+    )
+    with TestClient(create_app(settings)) as client:
+        api = Api(client, settings, rabbit, db)
+        api.slack = fake_slack
+        yield api

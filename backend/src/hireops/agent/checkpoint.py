@@ -20,6 +20,7 @@ from psycopg_pool import AsyncConnectionPool
 from sqlalchemy.engine import make_url
 
 POOL_MAX_SIZE = 4
+OPEN_TIMEOUT_SECONDS = 5.0
 
 
 class CheckpointSchemaError(RuntimeError):
@@ -61,7 +62,7 @@ async def open_checkpointer(database_url: str) -> AsyncIterator[AsyncPostgresSav
         kwargs={"autocommit": True, "row_factory": dict_row, "prepare_threshold": 0},
         open=False,
     )
-    await pool.open(wait=True)
+    await pool.open(wait=True, timeout=OPEN_TIMEOUT_SECONDS)
     try:
         await check_schema(pool)
         # Strict deserialization: checkpoints hold only plain JSON-like values (ids, strings).
