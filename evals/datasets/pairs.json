@@ -1,0 +1,509 @@
+{
+  "note": "Resume-JD pairs for the scoring eval, over synthetic data generated with seed 42 (30 resumes, 5 JDs). Built by `python -m evals.dataset`; see evals/dataset.py for the selection and order.",
+  "generator": {
+    "seed": 42,
+    "count": 30
+  },
+  "pairs": [
+    {
+      "id": "jd_01_backend_python__resume_06",
+      "jd": "jds/jd_01_backend_python.json",
+      "resume": "resumes/resume_06.pdf"
+    },
+    {
+      "id": "jd_02_data_analyst__resume_02",
+      "jd": "jds/jd_02_data_analyst.json",
+      "resume": "resumes/resume_02.pdf"
+    },
+    {
+      "id": "jd_03_devops__resume_28",
+      "jd": "jds/jd_03_devops.json",
+      "resume": "resumes/resume_28.pdf"
+    },
+    {
+      "id": "jd_04_frontend_react__resume_14",
+      "jd": "jds/jd_04_frontend_react.json",
+      "resume": "resumes/resume_14.pdf"
+    },
+    {
+      "id": "jd_05_customer_success__resume_20",
+      "jd": "jds/jd_05_customer_success.json",
+      "resume": "resumes/resume_20.pdf"
+    },
+    {
+      "id": "jd_01_backend_python__resume_07",
+      "jd": "jds/jd_01_backend_python.json",
+      "resume": "resumes/resume_07.pdf"
+    },
+    {
+      "id": "jd_02_data_analyst__resume_06",
+      "jd": "jds/jd_02_data_analyst.json",
+      "resume": "resumes/resume_06.pdf"
+    },
+    {
+      "id": "jd_03_devops__resume_07",
+      "jd": "jds/jd_03_devops.json",
+      "resume": "resumes/resume_07.pdf"
+    },
+    {
+      "id": "jd_04_frontend_react__resume_07",
+      "jd": "jds/jd_04_frontend_react.json",
+      "resume": "resumes/resume_07.pdf"
+    },
+    {
+      "id": "jd_05_customer_success__resume_07",
+      "jd": "jds/jd_05_customer_success.json",
+      "resume": "resumes/resume_07.pdf"
+    },
+    {
+      "id": "jd_01_backend_python__resume_16",
+      "jd": "jds/jd_01_backend_python.json",
+      "resume": "resumes/resume_16.pdf"
+    },
+    {
+      "id": "jd_02_data_analyst__resume_17",
+      "jd": "jds/jd_02_data_analyst.json",
+      "resume": "resumes/resume_17.pdf"
+    },
+    {
+      "id": "jd_03_devops__resume_23",
+      "jd": "jds/jd_03_devops.json",
+      "resume": "resumes/resume_23.pdf"
+    },
+    {
+      "id": "jd_04_frontend_react__resume_09",
+      "jd": "jds/jd_04_frontend_react.json",
+      "resume": "resumes/resume_09.pdf"
+    },
+    {
+      "id": "jd_05_customer_success__resume_10",
+      "jd": "jds/jd_05_customer_success.json",
+      "resume": "resumes/resume_10.pdf"
+    },
+    {
+      "id": "jd_01_backend_python__resume_12",
+      "jd": "jds/jd_01_backend_python.json",
+      "resume": "resumes/resume_12.pdf"
+    },
+    {
+      "id": "jd_02_data_analyst__resume_11",
+      "jd": "jds/jd_02_data_analyst.json",
+      "resume": "resumes/resume_11.pdf"
+    },
+    {
+      "id": "jd_03_devops__resume_12",
+      "jd": "jds/jd_03_devops.json",
+      "resume": "resumes/resume_12.pdf"
+    },
+    {
+      "id": "jd_04_frontend_react__resume_12",
+      "jd": "jds/jd_04_frontend_react.json",
+      "resume": "resumes/resume_12.pdf"
+    },
+    {
+      "id": "jd_05_customer_success__resume_12",
+      "jd": "jds/jd_05_customer_success.json",
+      "resume": "resumes/resume_12.pdf"
+    },
+    {
+      "id": "jd_01_backend_python__resume_11",
+      "jd": "jds/jd_01_backend_python.json",
+      "resume": "resumes/resume_11.pdf"
+    },
+    {
+      "id": "jd_02_data_analyst__resume_12",
+      "jd": "jds/jd_02_data_analyst.json",
+      "resume": "resumes/resume_12.pdf"
+    },
+    {
+      "id": "jd_03_devops__resume_03",
+      "jd": "jds/jd_03_devops.json",
+      "resume": "resumes/resume_03.pdf"
+    },
+    {
+      "id": "jd_04_frontend_react__resume_04",
+      "jd": "jds/jd_04_frontend_react.json",
+      "resume": "resumes/resume_04.pdf"
+    },
+    {
+      "id": "jd_05_customer_success__resume_30",
+      "jd": "jds/jd_05_customer_success.json",
+      "resume": "resumes/resume_30.pdf"
+    },
+    {
+      "id": "jd_01_backend_python__resume_02",
+      "jd": "jds/jd_01_backend_python.json",
+      "resume": "resumes/resume_02.pdf"
+    },
+    {
+      "id": "jd_02_data_analyst__resume_21",
+      "jd": "jds/jd_02_data_analyst.json",
+      "resume": "resumes/resume_21.pdf"
+    },
+    {
+      "id": "jd_03_devops__resume_21",
+      "jd": "jds/jd_03_devops.json",
+      "resume": "resumes/resume_21.pdf"
+    },
+    {
+      "id": "jd_04_frontend_react__resume_01",
+      "jd": "jds/jd_04_frontend_react.json",
+      "resume": "resumes/resume_01.pdf"
+    },
+    {
+      "id": "jd_05_customer_success__resume_01",
+      "jd": "jds/jd_05_customer_success.json",
+      "resume": "resumes/resume_01.pdf"
+    },
+    {
+      "id": "jd_01_backend_python__resume_26",
+      "jd": "jds/jd_01_backend_python.json",
+      "resume": "resumes/resume_26.pdf"
+    },
+    {
+      "id": "jd_02_data_analyst__resume_22",
+      "jd": "jds/jd_02_data_analyst.json",
+      "resume": "resumes/resume_22.pdf"
+    },
+    {
+      "id": "jd_03_devops__resume_08",
+      "jd": "jds/jd_03_devops.json",
+      "resume": "resumes/resume_08.pdf"
+    },
+    {
+      "id": "jd_04_frontend_react__resume_29",
+      "jd": "jds/jd_04_frontend_react.json",
+      "resume": "resumes/resume_29.pdf"
+    },
+    {
+      "id": "jd_05_customer_success__resume_05",
+      "jd": "jds/jd_05_customer_success.json",
+      "resume": "resumes/resume_05.pdf"
+    },
+    {
+      "id": "jd_01_backend_python__resume_08",
+      "jd": "jds/jd_01_backend_python.json",
+      "resume": "resumes/resume_08.pdf"
+    },
+    {
+      "id": "jd_02_data_analyst__resume_01",
+      "jd": "jds/jd_02_data_analyst.json",
+      "resume": "resumes/resume_01.pdf"
+    },
+    {
+      "id": "jd_03_devops__resume_11",
+      "jd": "jds/jd_03_devops.json",
+      "resume": "resumes/resume_11.pdf"
+    },
+    {
+      "id": "jd_04_frontend_react__resume_02",
+      "jd": "jds/jd_04_frontend_react.json",
+      "resume": "resumes/resume_02.pdf"
+    },
+    {
+      "id": "jd_05_customer_success__resume_02",
+      "jd": "jds/jd_05_customer_success.json",
+      "resume": "resumes/resume_02.pdf"
+    },
+    {
+      "id": "jd_01_backend_python__resume_21",
+      "jd": "jds/jd_01_backend_python.json",
+      "resume": "resumes/resume_21.pdf"
+    },
+    {
+      "id": "jd_02_data_analyst__resume_27",
+      "jd": "jds/jd_02_data_analyst.json",
+      "resume": "resumes/resume_27.pdf"
+    },
+    {
+      "id": "jd_03_devops__resume_13",
+      "jd": "jds/jd_03_devops.json",
+      "resume": "resumes/resume_13.pdf"
+    },
+    {
+      "id": "jd_04_frontend_react__resume_24",
+      "jd": "jds/jd_04_frontend_react.json",
+      "resume": "resumes/resume_24.pdf"
+    },
+    {
+      "id": "jd_05_customer_success__resume_15",
+      "jd": "jds/jd_05_customer_success.json",
+      "resume": "resumes/resume_15.pdf"
+    },
+    {
+      "id": "jd_01_backend_python__resume_17",
+      "jd": "jds/jd_01_backend_python.json",
+      "resume": "resumes/resume_17.pdf"
+    },
+    {
+      "id": "jd_02_data_analyst__resume_08",
+      "jd": "jds/jd_02_data_analyst.json",
+      "resume": "resumes/resume_08.pdf"
+    },
+    {
+      "id": "jd_03_devops__resume_26",
+      "jd": "jds/jd_03_devops.json",
+      "resume": "resumes/resume_26.pdf"
+    },
+    {
+      "id": "jd_04_frontend_react__resume_03",
+      "jd": "jds/jd_04_frontend_react.json",
+      "resume": "resumes/resume_03.pdf"
+    },
+    {
+      "id": "jd_05_customer_success__resume_03",
+      "jd": "jds/jd_05_customer_success.json",
+      "resume": "resumes/resume_03.pdf"
+    },
+    {
+      "id": "jd_01_backend_python__resume_01",
+      "jd": "jds/jd_01_backend_python.json",
+      "resume": "resumes/resume_01.pdf"
+    },
+    {
+      "id": "jd_02_data_analyst__resume_07",
+      "jd": "jds/jd_02_data_analyst.json",
+      "resume": "resumes/resume_07.pdf"
+    },
+    {
+      "id": "jd_03_devops__resume_18",
+      "jd": "jds/jd_03_devops.json",
+      "resume": "resumes/resume_18.pdf"
+    },
+    {
+      "id": "jd_04_frontend_react__resume_19",
+      "jd": "jds/jd_04_frontend_react.json",
+      "resume": "resumes/resume_19.pdf"
+    },
+    {
+      "id": "jd_05_customer_success__resume_25",
+      "jd": "jds/jd_05_customer_success.json",
+      "resume": "resumes/resume_25.pdf"
+    },
+    {
+      "id": "jd_01_backend_python__resume_18",
+      "jd": "jds/jd_01_backend_python.json",
+      "resume": "resumes/resume_18.pdf"
+    },
+    {
+      "id": "jd_02_data_analyst__resume_16",
+      "jd": "jds/jd_02_data_analyst.json",
+      "resume": "resumes/resume_16.pdf"
+    },
+    {
+      "id": "jd_03_devops__resume_01",
+      "jd": "jds/jd_03_devops.json",
+      "resume": "resumes/resume_01.pdf"
+    },
+    {
+      "id": "jd_04_frontend_react__resume_05",
+      "jd": "jds/jd_04_frontend_react.json",
+      "resume": "resumes/resume_05.pdf"
+    },
+    {
+      "id": "jd_05_customer_success__resume_04",
+      "jd": "jds/jd_05_customer_success.json",
+      "resume": "resumes/resume_04.pdf"
+    },
+    {
+      "id": "jd_01_backend_python__resume_27",
+      "jd": "jds/jd_01_backend_python.json",
+      "resume": "resumes/resume_27.pdf"
+    },
+    {
+      "id": "jd_02_data_analyst__resume_18",
+      "jd": "jds/jd_02_data_analyst.json",
+      "resume": "resumes/resume_18.pdf"
+    },
+    {
+      "id": "jd_03_devops__resume_02",
+      "jd": "jds/jd_03_devops.json",
+      "resume": "resumes/resume_02.pdf"
+    },
+    {
+      "id": "jd_04_frontend_react__resume_06",
+      "jd": "jds/jd_04_frontend_react.json",
+      "resume": "resumes/resume_06.pdf"
+    },
+    {
+      "id": "jd_05_customer_success__resume_06",
+      "jd": "jds/jd_05_customer_success.json",
+      "resume": "resumes/resume_06.pdf"
+    },
+    {
+      "id": "jd_01_backend_python__resume_03",
+      "jd": "jds/jd_01_backend_python.json",
+      "resume": "resumes/resume_03.pdf"
+    },
+    {
+      "id": "jd_02_data_analyst__resume_26",
+      "jd": "jds/jd_02_data_analyst.json",
+      "resume": "resumes/resume_26.pdf"
+    },
+    {
+      "id": "jd_03_devops__resume_04",
+      "jd": "jds/jd_03_devops.json",
+      "resume": "resumes/resume_04.pdf"
+    },
+    {
+      "id": "jd_04_frontend_react__resume_08",
+      "jd": "jds/jd_04_frontend_react.json",
+      "resume": "resumes/resume_08.pdf"
+    },
+    {
+      "id": "jd_05_customer_success__resume_08",
+      "jd": "jds/jd_05_customer_success.json",
+      "resume": "resumes/resume_08.pdf"
+    },
+    {
+      "id": "jd_01_backend_python__resume_04",
+      "jd": "jds/jd_01_backend_python.json",
+      "resume": "resumes/resume_04.pdf"
+    },
+    {
+      "id": "jd_02_data_analyst__resume_03",
+      "jd": "jds/jd_02_data_analyst.json",
+      "resume": "resumes/resume_03.pdf"
+    },
+    {
+      "id": "jd_03_devops__resume_05",
+      "jd": "jds/jd_03_devops.json",
+      "resume": "resumes/resume_05.pdf"
+    },
+    {
+      "id": "jd_04_frontend_react__resume_10",
+      "jd": "jds/jd_04_frontend_react.json",
+      "resume": "resumes/resume_10.pdf"
+    },
+    {
+      "id": "jd_05_customer_success__resume_09",
+      "jd": "jds/jd_05_customer_success.json",
+      "resume": "resumes/resume_09.pdf"
+    },
+    {
+      "id": "jd_01_backend_python__resume_05",
+      "jd": "jds/jd_01_backend_python.json",
+      "resume": "resumes/resume_05.pdf"
+    },
+    {
+      "id": "jd_02_data_analyst__resume_04",
+      "jd": "jds/jd_02_data_analyst.json",
+      "resume": "resumes/resume_04.pdf"
+    },
+    {
+      "id": "jd_03_devops__resume_06",
+      "jd": "jds/jd_03_devops.json",
+      "resume": "resumes/resume_06.pdf"
+    },
+    {
+      "id": "jd_04_frontend_react__resume_11",
+      "jd": "jds/jd_04_frontend_react.json",
+      "resume": "resumes/resume_11.pdf"
+    },
+    {
+      "id": "jd_05_customer_success__resume_11",
+      "jd": "jds/jd_05_customer_success.json",
+      "resume": "resumes/resume_11.pdf"
+    },
+    {
+      "id": "jd_01_backend_python__resume_09",
+      "jd": "jds/jd_01_backend_python.json",
+      "resume": "resumes/resume_09.pdf"
+    },
+    {
+      "id": "jd_02_data_analyst__resume_05",
+      "jd": "jds/jd_02_data_analyst.json",
+      "resume": "resumes/resume_05.pdf"
+    },
+    {
+      "id": "jd_03_devops__resume_09",
+      "jd": "jds/jd_03_devops.json",
+      "resume": "resumes/resume_09.pdf"
+    },
+    {
+      "id": "jd_04_frontend_react__resume_13",
+      "jd": "jds/jd_04_frontend_react.json",
+      "resume": "resumes/resume_13.pdf"
+    },
+    {
+      "id": "jd_05_customer_success__resume_13",
+      "jd": "jds/jd_05_customer_success.json",
+      "resume": "resumes/resume_13.pdf"
+    },
+    {
+      "id": "jd_01_backend_python__resume_10",
+      "jd": "jds/jd_01_backend_python.json",
+      "resume": "resumes/resume_10.pdf"
+    },
+    {
+      "id": "jd_02_data_analyst__resume_09",
+      "jd": "jds/jd_02_data_analyst.json",
+      "resume": "resumes/resume_09.pdf"
+    },
+    {
+      "id": "jd_03_devops__resume_10",
+      "jd": "jds/jd_03_devops.json",
+      "resume": "resumes/resume_10.pdf"
+    },
+    {
+      "id": "jd_04_frontend_react__resume_15",
+      "jd": "jds/jd_04_frontend_react.json",
+      "resume": "resumes/resume_15.pdf"
+    },
+    {
+      "id": "jd_05_customer_success__resume_14",
+      "jd": "jds/jd_05_customer_success.json",
+      "resume": "resumes/resume_14.pdf"
+    },
+    {
+      "id": "jd_01_backend_python__resume_13",
+      "jd": "jds/jd_01_backend_python.json",
+      "resume": "resumes/resume_13.pdf"
+    },
+    {
+      "id": "jd_02_data_analyst__resume_10",
+      "jd": "jds/jd_02_data_analyst.json",
+      "resume": "resumes/resume_10.pdf"
+    },
+    {
+      "id": "jd_03_devops__resume_14",
+      "jd": "jds/jd_03_devops.json",
+      "resume": "resumes/resume_14.pdf"
+    },
+    {
+      "id": "jd_04_frontend_react__resume_16",
+      "jd": "jds/jd_04_frontend_react.json",
+      "resume": "resumes/resume_16.pdf"
+    },
+    {
+      "id": "jd_05_customer_success__resume_16",
+      "jd": "jds/jd_05_customer_success.json",
+      "resume": "resumes/resume_16.pdf"
+    },
+    {
+      "id": "jd_01_backend_python__resume_14",
+      "jd": "jds/jd_01_backend_python.json",
+      "resume": "resumes/resume_14.pdf"
+    },
+    {
+      "id": "jd_02_data_analyst__resume_13",
+      "jd": "jds/jd_02_data_analyst.json",
+      "resume": "resumes/resume_13.pdf"
+    },
+    {
+      "id": "jd_03_devops__resume_15",
+      "jd": "jds/jd_03_devops.json",
+      "resume": "resumes/resume_15.pdf"
+    },
+    {
+      "id": "jd_04_frontend_react__resume_17",
+      "jd": "jds/jd_04_frontend_react.json",
+      "resume": "resumes/resume_17.pdf"
+    },
+    {
+      "id": "jd_05_customer_success__resume_17",
+      "jd": "jds/jd_05_customer_success.json",
+      "resume": "resumes/resume_17.pdf"
+    }
+  ]
+}

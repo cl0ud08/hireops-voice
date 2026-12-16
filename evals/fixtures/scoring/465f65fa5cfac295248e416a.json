@@ -1,0 +1,87 @@
+{
+  "key": "465f65fa5cfac295248e416a",
+  "operation": "application.score.verdicts",
+  "output": {
+    "verdicts": [
+      {
+        "evidence": [],
+        "reason": "The resume does not mention React.",
+        "requirement_id": "R1",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention TypeScript.",
+        "requirement_id": "R2",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention JavaScript.",
+        "requirement_id": "R3",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention HTML.",
+        "requirement_id": "R4",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention CSS.",
+        "requirement_id": "R5",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention Next.js.",
+        "requirement_id": "R6",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention Tailwind CSS.",
+        "requirement_id": "R7",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention Jest.",
+        "requirement_id": "R8",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention Accessibility.",
+        "requirement_id": "R9",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [
+          "optimised slow queries by 57%"
+        ],
+        "reason": "The resume mentions database performance optimization but lacks frontend or general application performance work.",
+        "requirement_id": "R10",
+        "verdict": "partial"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention clean component design.",
+        "requirement_id": "R11",
+        "verdict": "not_met"
+      }
+    ]
+  },
+  "schema": "Verdicts",
+  "usage": {
+    "cost_label": "estimated_paid_tier_cost_usd",
+    "cost_usd": 0.0015522,
+    "input_tokens": 524,
+    "latency_ms": 3479,
+    "model": "gemini-3.5-flash-lite",
+    "output_tokens": 558,
+    "provider": "gemini",
+    "tokens_estimated": false
+  }
+}

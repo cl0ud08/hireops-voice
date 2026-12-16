@@ -1,8 +1,10 @@
-"""Phase 1 end to end: 30 synthetic resumes -> API -> RabbitMQ -> worker -> all `parsed`.
+"""End to end: 30 synthetic resumes -> API -> RabbitMQ -> parse worker -> scoring worker.
 
 Real API, Postgres, RabbitMQ, storage and PDF extraction; fake LLM and embedding providers
 (no network, no cost). The fake LLM answers from the generator's manifest, found by the email
-address in the extracted text, so the test also proves every layout yields usable text.
+address in the extracted text, so the test also proves every layout yields usable text. The
+scripted scoring LLM quotes the resume line that mentions each requirement, so every stored
+evidence quote must survive validation against the real extracted text.
 """
 
 import asyncio
@@ -11,11 +13,12 @@ from pathlib import Path
 
 import pytest
 from conftest import Api
-from fakes import FakeEmbedder, FakeLLM, run_worker_until, stages_settled
+from fakes import FakeEmbedder, FakeLLM, run_worker_until, scoring_llm, stages_settled
 
 from hireops.core.llm import EMBEDDING_DIMENSIONS
 from hireops.core.profile import CandidateProfile, Education, Experience
-from hireops.workers.broker import RESUME_PARSE_DLQ
+from hireops.core.scoring import normalize
+from hireops.workers.broker import APPLICATION_SCORE, APPLICATION_SCORE_DLQ, RESUME_PARSE_DLQ
 from scripts.generate_synthetic_data import generate
 
 COUNT = 30
@@ -62,7 +65,7 @@ def _manifest_llm(resumes: list[dict]) -> FakeLLM:
     return FakeLLM(respond)
 
 
-def test_thirty_resumes_are_parsed_end_to_end(api: Api, dataset: Path) -> None:
+def test_thirty_resumes_are_parsed_and_scored_end_to_end(api: Api, dataset: Path) -> None:
     manifest = json.loads((dataset / "manifest.json").read_text())
     resumes = manifest["resumes"]
     assert len(resumes) == COUNT
@@ -85,14 +88,23 @@ def test_thirty_resumes_are_parsed_end_to_end(api: Api, dataset: Path) -> None:
     ]
     assert len(application_ids) == COUNT
 
-    llm, embedder = _manifest_llm(resumes), FakeEmbedder()
+    llm, embedder, scorer = _manifest_llm(resumes), FakeEmbedder(), scoring_llm()
     asyncio.run(
-        run_worker_until(api.settings, stages_settled(application_ids), llm=llm, embedder=embedder)
+        run_worker_until(
+            api.settings,
+            stages_settled(application_ids, ("received", "parsed")),
+            llm=llm,
+            embedder=embedder,
+            scorer_llm=scorer,
+        )
     )
 
     stages = api.db.fetch("SELECT stage, count(*) AS n FROM applications GROUP BY stage")
-    assert {row["stage"]: row["n"] for row in stages} == {"parsed": COUNT}
+    assert {row["stage"]: row["n"] for row in stages} == {"scored": COUNT}
     assert (llm.calls, embedder.calls) == (COUNT, COUNT)
+    operations = [op for op, _ in scorer.calls]
+    assert operations.count("application.score.requirements") == len(job_ids)  # once per job
+    assert operations.count("application.score.verdicts") == COUNT
 
     rows = api.db.fetch(
         "SELECT id, name, email, phone, resume_text, profile, embedding::text AS embedding,"
@@ -114,3 +126,23 @@ def test_thirty_resumes_are_parsed_end_to_end(api: Api, dataset: Path) -> None:
 
     assert api.db.fetchval("SELECT count(*) FROM audit_log WHERE action = 'resume.parsed'") == COUNT
     assert api.rabbit.messages() == [] and api.rabbit.messages(RESUME_PARSE_DLQ) == []
+
+    # Scoring: every stored quote is verbatim in the extracted resume text; scores in range.
+    scored = api.db.fetch(
+        "SELECT a.score, a.rationale, c.resume_text FROM applications a"
+        " JOIN candidates c ON c.id = a.candidate_id"
+    )
+    quotes = 0
+    for row in scored:
+        assert 0 <= row["score"] <= 100
+        rationale = json.loads(row["rationale"])
+        assert rationale["score"] == row["score"]
+        for item in rationale["requirements"]:
+            assert item["verdict"] == "not_met" or item["evidence"]
+            for quote in item["evidence"]:
+                assert normalize(quote) in normalize(row["resume_text"])
+                quotes += 1
+    assert quotes > COUNT  # the fake found real evidence, not just empty verdicts
+    assert len({row["score"] for row in scored}) > 1
+    assert api.rabbit.messages(APPLICATION_SCORE) == []
+    assert api.rabbit.messages(APPLICATION_SCORE_DLQ) == []

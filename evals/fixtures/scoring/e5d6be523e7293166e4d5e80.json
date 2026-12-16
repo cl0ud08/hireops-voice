@@ -1,0 +1,91 @@
+{
+  "key": "e5d6be523e7293166e4d5e80",
+  "operation": "application.score.verdicts",
+  "output": {
+    "verdicts": [
+      {
+        "evidence": [
+          "Client Onboarding"
+        ],
+        "reason": "Client Onboarding is explicitly listed under skills and profile.",
+        "requirement_id": "R1",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Account Manager with 5 years of experience",
+          "Account Manager, Mall Systems Pvt Ltd (2022 to Present)"
+        ],
+        "reason": "The candidate has extensive experience as an Account Manager.",
+        "requirement_id": "R2",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "CRM"
+        ],
+        "reason": "CRM is listed in the skills section.",
+        "requirement_id": "R3",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Communication"
+        ],
+        "reason": "Communication is listed in the skills section.",
+        "requirement_id": "R4",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Improved renewal rate by 34%"
+        ],
+        "reason": "The resume highlights improving renewal rates.",
+        "requirement_id": "R5",
+        "verdict": "met"
+      },
+      {
+        "evidence": [],
+        "reason": "Salesforce is not mentioned in the resume.",
+        "requirement_id": "R6",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [
+          "HubSpot"
+        ],
+        "reason": "HubSpot is listed in the skills section.",
+        "requirement_id": "R7",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "SaaS"
+        ],
+        "reason": "SaaS is listed in the skills section.",
+        "requirement_id": "R8",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Upselling",
+          "Identified upsell opportunities worth Rs 29 lakh"
+        ],
+        "reason": "Upselling skills and experience are explicitly mentioned.",
+        "requirement_id": "R9",
+        "verdict": "met"
+      }
+    ]
+  },
+  "schema": "Verdicts",
+  "usage": {
+    "cost_label": "estimated_paid_tier_cost_usd",
+    "cost_usd": 0.0009024,
+    "input_tokens": 483,
+    "latency_ms": 6659,
+    "model": "gemini-3.5-flash-lite",
+    "output_tokens": 303,
+    "provider": "gemini",
+    "tokens_estimated": false
+  }
+}

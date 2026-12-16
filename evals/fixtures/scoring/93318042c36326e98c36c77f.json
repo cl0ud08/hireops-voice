@@ -1,0 +1,77 @@
+{
+  "key": "93318042c36326e98c36c77f",
+  "operation": "application.score.verdicts",
+  "output": {
+    "verdicts": [
+      {
+        "evidence": [
+          "Automated weekly reporting in Python, saving 50 hours a month."
+        ],
+        "reason": "The resume mentions Python for reporting but not for backend development.",
+        "requirement_id": "R1",
+        "verdict": "partial"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention FastAPI.",
+        "requirement_id": "R2",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [
+          "Wrote SQL models for revenue and retention metrics."
+        ],
+        "reason": "The resume mentions SQL experience but does not explicitly mention PostgreSQL.",
+        "requirement_id": "R3",
+        "verdict": "partial"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention REST APIs.",
+        "requirement_id": "R4",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention Docker.",
+        "requirement_id": "R5",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention AWS.",
+        "requirement_id": "R6",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention Redis.",
+        "requirement_id": "R7",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention RabbitMQ.",
+        "requirement_id": "R8",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention Kubernetes.",
+        "requirement_id": "R9",
+        "verdict": "not_met"
+      }
+    ]
+  },
+  "schema": "Verdicts",
+  "usage": {
+    "cost_label": "estimated_paid_tier_cost_usd",
+    "cost_usd": 0.0013546,
+    "input_tokens": 507,
+    "latency_ms": 2918,
+    "model": "gemini-3.5-flash-lite",
+    "output_tokens": 481,
+    "provider": "gemini",
+    "tokens_estimated": false
+  }
+}

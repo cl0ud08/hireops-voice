@@ -1,0 +1,82 @@
+{
+  "key": "76a2319a518e426920cd591c",
+  "operation": "application.score.verdicts",
+  "output": {
+    "verdicts": [
+      {
+        "evidence": [
+          "Software Engineer with 2 years of experience in AWS, Docker, PostgreSQL.",
+          "AWS, Docker, PostgreSQL, Python, RabbitMQ, FastAPI, PHP, REST APIs, Kubernetes"
+        ],
+        "reason": "The resume explicitly lists AWS in the summary and skills section.",
+        "requirement_id": "R1",
+        "verdict": "met"
+      },
+      {
+        "evidence": [],
+        "reason": "Terraform is not mentioned anywhere in the resume.",
+        "requirement_id": "R2",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [
+          "AWS, Docker, PostgreSQL, Python, RabbitMQ, FastAPI, PHP, REST APIs, Kubernetes"
+        ],
+        "reason": "Kubernetes is explicitly listed in the skills section.",
+        "requirement_id": "R3",
+        "verdict": "met"
+      },
+      {
+        "evidence": [],
+        "reason": "Linux is not mentioned in the resume.",
+        "requirement_id": "R4",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [
+          "Containerised services with Docker and set up CI pipelines"
+        ],
+        "reason": "The resume mentions setting up CI pipelines.",
+        "requirement_id": "R5",
+        "verdict": "met"
+      },
+      {
+        "evidence": [],
+        "reason": "Prometheus is not mentioned in the resume.",
+        "requirement_id": "R6",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "Grafana is not mentioned in the resume.",
+        "requirement_id": "R7",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "Ansible is not mentioned in the resume.",
+        "requirement_id": "R8",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [
+          "AWS, Docker, PostgreSQL, Python, RabbitMQ, FastAPI, PHP, REST APIs, Kubernetes"
+        ],
+        "reason": "Python is explicitly listed in the skills section.",
+        "requirement_id": "R9",
+        "verdict": "met"
+      }
+    ]
+  },
+  "schema": "Verdicts",
+  "usage": {
+    "cost_label": "estimated_paid_tier_cost_usd",
+    "cost_usd": 0.0015478,
+    "input_tokens": 476,
+    "latency_ms": 4384,
+    "model": "gemini-3.5-flash-lite",
+    "output_tokens": 562,
+    "provider": "gemini",
+    "tokens_estimated": false
+  }
+}

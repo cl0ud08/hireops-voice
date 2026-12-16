@@ -73,3 +73,8 @@ jobs:
 
       - name: Pytest
         run: uv run --project backend pytest backend/tests
+
+      # SPEC §6: non-LLM checks plus recorded LLM responses replayed through the real scoring
+      # graph. No network and no API keys. Live LLM evals run only via evals.yml (manual).
+      - name: Deterministic evals
+        run: uv run --project backend pytest -c backend/pyproject.toml evals/tests

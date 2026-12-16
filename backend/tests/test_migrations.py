@@ -30,6 +30,39 @@ def _current_revision(db: Db) -> str | None:
     return db.fetchval("SELECT version_num FROM alembic_version")
 
 
+def _columns(db: Db, table: str) -> set[str]:
+    rows = db.fetch(
+        "SELECT column_name FROM information_schema.columns WHERE table_name = $1", table
+    )
+    return {row["column_name"] for row in rows}
+
+
+def _stage_check(db: Db) -> str:
+    return db.fetchval(
+        "SELECT pg_get_constraintdef(oid) FROM pg_constraint"
+        " WHERE conname = 'ck_applications_stage_valid'"
+    )
+
+
+def _insert_application(db: Db, *, stage: str) -> None:
+    agency = str(DEFAULT_AGENCY_ID)
+    job = db.fetchval(
+        "INSERT INTO jobs (agency_id, title, jd_text) VALUES ($1, 't', 'jd') RETURNING id::text",
+        agency,
+    )
+    candidate = db.fetchval(
+        "INSERT INTO candidates (agency_id, resume_url) VALUES ($1, 'k') RETURNING id::text",
+        agency,
+    )
+    db.execute(
+        "INSERT INTO applications (agency_id, job_id, candidate_id, stage) VALUES ($1, $2, $3, $4)",
+        agency,
+        job,
+        candidate,
+        stage,
+    )
+
+
 def test_upgrade_head_then_downgrade_base(test_settings: Settings) -> None:
     db = Db(test_settings.database_url)
     cfg = alembic_config(test_settings.database_url)
@@ -44,13 +77,26 @@ def test_upgrade_head_then_downgrade_base(test_settings: Settings) -> None:
     assert _vector_installed(db)
     assert _tables(db) == set()
 
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, "0002")
     assert _current_revision(db) == "0002"
     assert _tables(db) == DOMAIN_TABLES
     assert db.fetchval(
         "SELECT format_type(atttypid, atttypmod) FROM pg_attribute "
         "WHERE attrelid = 'candidates'::regclass AND attname = 'embedding'"
     ) == ("vector(1536)")
+
+    # 0003: requirements columns and the scoring stages.
+    command.upgrade(cfg, "head")
+    assert _current_revision(db) == "0003"
+    assert {"requirements", "requirements_model"} <= _columns(db, "jobs")
+    assert "'scored'" in _stage_check(db) and "'score_failed'" in _stage_check(db)
+    _insert_application(db, stage="scored")
+
+    # 0003 down: scored rows fall back to `parsed`, so the old constraint holds.
+    command.downgrade(cfg, "0002")
+    assert db.fetchval("SELECT stage FROM applications") == "parsed"
+    assert "'scored'" not in _stage_check(db)
+    assert not {"requirements", "requirements_model"} & _columns(db, "jobs")
 
     # 0002 down: domain tables gone, the 0001 extension stays.
     command.downgrade(cfg, "0001")
@@ -62,7 +108,7 @@ def test_upgrade_head_then_downgrade_base(test_settings: Settings) -> None:
     assert not _vector_installed(db)
 
     command.upgrade(cfg, "head")  # round trip; leave at head for other tests
-    assert _current_revision(db) == "0002"
+    assert _current_revision(db) == "0003"
 
 
 def test_seeded_agency_matches_code_constant(db: Db) -> None:

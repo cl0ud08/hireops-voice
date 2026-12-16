@@ -1,0 +1,75 @@
+{
+  "key": "bd5170781bd414ec330be8e7",
+  "operation": "application.score.verdicts",
+  "output": {
+    "verdicts": [
+      {
+        "evidence": [],
+        "reason": "The resume does not mention AWS.",
+        "requirement_id": "R1",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention Terraform.",
+        "requirement_id": "R2",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention Kubernetes.",
+        "requirement_id": "R3",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention Linux.",
+        "requirement_id": "R4",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention CI/CD.",
+        "requirement_id": "R5",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention Prometheus.",
+        "requirement_id": "R6",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention Grafana.",
+        "requirement_id": "R7",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention Ansible.",
+        "requirement_id": "R8",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [
+          "Automated weekly reporting in Python, saving 50 hours a month."
+        ],
+        "reason": "The resume explicitly mentions Python.",
+        "requirement_id": "R9",
+        "verdict": "met"
+      }
+    ]
+  },
+  "schema": "Verdicts",
+  "usage": {
+    "cost_label": "estimated_paid_tier_cost_usd",
+    "cost_usd": 0.0008074,
+    "input_tokens": 508,
+    "latency_ms": 4545,
+    "model": "gemini-3.5-flash-lite",
+    "output_tokens": 262,
+    "provider": "gemini",
+    "tokens_estimated": false
+  }
+}

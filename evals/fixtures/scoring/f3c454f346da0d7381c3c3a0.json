@@ -1,0 +1,90 @@
+{
+  "key": "f3c454f346da0d7381c3c3a0",
+  "operation": "application.score.verdicts",
+  "output": {
+    "verdicts": [
+      {
+        "evidence": [
+          "Client Onboarding",
+          "Onboarded new clients and ran product training sessions"
+        ],
+        "reason": "The resume explicitly lists client onboarding and experience onboarding new clients.",
+        "requirement_id": "R1",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Account Management"
+        ],
+        "reason": "Account Management is listed under skills and experience.",
+        "requirement_id": "R2",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "CRM"
+        ],
+        "reason": "CRM is explicitly mentioned in the skills section.",
+        "requirement_id": "R3",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Communication"
+        ],
+        "reason": "Communication is listed as a core skill.",
+        "requirement_id": "R4",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Renewals"
+        ],
+        "reason": "Renewals is listed as a skill and demonstrated through renewal rate improvements.",
+        "requirement_id": "R5",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Salesforce"
+        ],
+        "reason": "Salesforce is included in the candidate's skills list.",
+        "requirement_id": "R6",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "HubSpot"
+        ],
+        "reason": "HubSpot is listed in the skills section and profile.",
+        "requirement_id": "R7",
+        "verdict": "met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention SaaS experience.",
+        "requirement_id": "R8",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [
+          "Upselling"
+        ],
+        "reason": "Upselling is listed as a skill and supported by experience identifying upsell opportunities.",
+        "requirement_id": "R9",
+        "verdict": "met"
+      }
+    ]
+  },
+  "schema": "Verdicts",
+  "usage": {
+    "cost_label": "estimated_paid_tier_cost_usd",
+    "cost_usd": 0.0015046,
+    "input_tokens": 507,
+    "latency_ms": 4971,
+    "model": "gemini-3.5-flash-lite",
+    "output_tokens": 541,
+    "provider": "gemini",
+    "tokens_estimated": false
+  }
+}

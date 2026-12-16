@@ -1,0 +1,5 @@
+# Ruff settings for code outside backend/ (evals/): the same rules as the backend.
+extend = "backend/pyproject.toml"
+
+[lint.isort]
+known-first-party = ["hireops", "evals", "scripts"]

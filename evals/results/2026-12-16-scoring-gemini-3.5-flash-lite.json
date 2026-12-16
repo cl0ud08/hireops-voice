@@ -1,0 +1,370 @@
+{
+  "suite": "scoring",
+  "date": "2026-12-16",
+  "provider": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "prompt_version": "scoring-v1",
+  "pairs_labeled": 30,
+  "pairs_scored": 30,
+  "pairs_failed": 0,
+  "relevant_min_label": 4,
+  "precision_at_5": {
+    "mean": 0.36,
+    "indicative_only": true,
+    "per_jd": {
+      "jds/jd_01_backend_python.json": {
+        "value": 0.2,
+        "k": 5,
+        "relevant_in_top": 1,
+        "labeled": 6,
+        "relevant_labeled": 1
+      },
+      "jds/jd_02_data_analyst.json": {
+        "value": 0.4,
+        "k": 5,
+        "relevant_in_top": 2,
+        "labeled": 6,
+        "relevant_labeled": 2
+      },
+      "jds/jd_03_devops.json": {
+        "value": 0.6,
+        "k": 5,
+        "relevant_in_top": 3,
+        "labeled": 6,
+        "relevant_labeled": 3
+      },
+      "jds/jd_04_frontend_react.json": {
+        "value": 0.2,
+        "k": 5,
+        "relevant_in_top": 1,
+        "labeled": 6,
+        "relevant_labeled": 1
+      },
+      "jds/jd_05_customer_success.json": {
+        "value": 0.4,
+        "k": 5,
+        "relevant_in_top": 2,
+        "labeled": 6,
+        "relevant_labeled": 2
+      }
+    }
+  },
+  "spearman": {
+    "pooled": 0.7929553364409407,
+    "per_jd": {
+      "jds/jd_01_backend_python.json": 0.6833148556260078,
+      "jds/jd_02_data_analyst.json": 0.7084472691787521,
+      "jds/jd_03_devops.json": 0.6253053994807224,
+      "jds/jd_04_frontend_react.json": 0.8956221510397983,
+      "jds/jd_05_customer_success.json": 0.6818181818181818
+    }
+  },
+  "latency_ms": {
+    "per_candidate": {
+      "p50": 2864,
+      "p95": 7254
+    },
+    "per_call": {
+      "application.score.requirements": {
+        "n": 5,
+        "p50": 2680,
+        "p95": 2999
+      },
+      "application.score.verdicts": {
+        "n": 30,
+        "p50": 2864,
+        "p95": 7254
+      }
+    }
+  },
+  "cost": {
+    "label": "estimated_paid_tier_cost_usd",
+    "scoring_per_candidate_usd": 0.0012621566666666667,
+    "parse_per_candidate_usd": 0.00112,
+    "total_per_candidate_usd": 0.0023821566666666666,
+    "run_total_usd": 0.0378647,
+    "input_tokens": 15724,
+    "output_tokens": 13259
+  },
+  "evidence_quotes": {
+    "dropped": 0,
+    "invalid_first_pass": 0,
+    "proposed": 131,
+    "rejected_requirements": 0,
+    "repaired_requirements": 0
+  },
+  "verdicts": {
+    "met": 109,
+    "not_met": 164,
+    "partial": 9
+  },
+  "failures": {},
+  "keyword_baseline": {
+    "pairs": 30,
+    "precision_at_5": {
+      "mean": 0.36,
+      "indicative_only": true,
+      "per_jd": {
+        "jds/jd_01_backend_python.json": {
+          "value": 0.2,
+          "k": 5,
+          "relevant_in_top": 1
+        },
+        "jds/jd_02_data_analyst.json": {
+          "value": 0.4,
+          "k": 5,
+          "relevant_in_top": 2
+        },
+        "jds/jd_03_devops.json": {
+          "value": 0.6,
+          "k": 5,
+          "relevant_in_top": 3
+        },
+        "jds/jd_04_frontend_react.json": {
+          "value": 0.2,
+          "k": 5,
+          "relevant_in_top": 1
+        },
+        "jds/jd_05_customer_success.json": {
+          "value": 0.4,
+          "k": 5,
+          "relevant_in_top": 2
+        }
+      }
+    },
+    "spearman": {
+      "pooled": 0.7179214465758299,
+      "per_jd": {
+        "jds/jd_01_backend_python.json": 0.55745196041636,
+        "jds/jd_02_data_analyst.json": 0.6129032258064516,
+        "jds/jd_03_devops.json": 0.6776452139970672,
+        "jds/jd_04_frontend_react.json": 0.7503664793768668,
+        "jds/jd_05_customer_success.json": 0.8441622892989752
+      }
+    }
+  },
+  "disagreements": [
+    {
+      "pair_id": "jd_05_customer_success__resume_10",
+      "label": 3,
+      "llm_score": 92.9,
+      "keyword_baseline_score": 39.3,
+      "gap": 42.900000000000006,
+      "llm_summary": "5/5 must-haves met; 3/4 nice-haves met."
+    },
+    {
+      "pair_id": "jd_01_backend_python__resume_11",
+      "label": 3,
+      "llm_score": 85.7,
+      "keyword_baseline_score": 64.3,
+      "gap": 35.7,
+      "llm_summary": "5/5 must-haves met; 2/4 nice-haves met."
+    },
+    {
+      "pair_id": "jd_03_devops__resume_23",
+      "label": 3,
+      "llm_score": 85.7,
+      "keyword_baseline_score": 57.1,
+      "gap": 35.7,
+      "llm_summary": "5/5 must-haves met; 2/4 nice-haves met."
+    },
+    {
+      "pair_id": "jd_04_frontend_react__resume_14",
+      "label": 3,
+      "llm_score": 83.3,
+      "keyword_baseline_score": 64.3,
+      "gap": 33.3,
+      "llm_summary": "7/7 must-haves met; 1/4 nice-haves met."
+    },
+    {
+      "pair_id": "jd_01_backend_python__resume_02",
+      "label": 3,
+      "llm_score": 21.4,
+      "keyword_baseline_score": 14.3,
+      "gap": -28.6,
+      "llm_summary": "1/5 must-haves met (1 partial); 0/4 nice-haves met. Missing must-haves: FastAPI, REST APIs, Docker."
+    }
+  ],
+  "pairs": {
+    "jd_01_backend_python__resume_02": {
+      "jd": "jds/jd_01_backend_python.json",
+      "label": 3,
+      "llm_score": 21.4,
+      "keyword_baseline_score": 14.3
+    },
+    "jd_01_backend_python__resume_06": {
+      "jd": "jds/jd_01_backend_python.json",
+      "label": 3,
+      "llm_score": 57.1,
+      "keyword_baseline_score": 42.9
+    },
+    "jd_01_backend_python__resume_07": {
+      "jd": "jds/jd_01_backend_python.json",
+      "label": 2,
+      "llm_score": 21.4,
+      "keyword_baseline_score": 14.3
+    },
+    "jd_01_backend_python__resume_11": {
+      "jd": "jds/jd_01_backend_python.json",
+      "label": 3,
+      "llm_score": 85.7,
+      "keyword_baseline_score": 64.3
+    },
+    "jd_01_backend_python__resume_12": {
+      "jd": "jds/jd_01_backend_python.json",
+      "label": 2,
+      "llm_score": 14.3,
+      "keyword_baseline_score": 14.3
+    },
+    "jd_01_backend_python__resume_16": {
+      "jd": "jds/jd_01_backend_python.json",
+      "label": 4,
+      "llm_score": 57.1,
+      "keyword_baseline_score": 35.7
+    },
+    "jd_02_data_analyst__resume_02": {
+      "jd": "jds/jd_02_data_analyst.json",
+      "label": 4,
+      "llm_score": 92.9,
+      "keyword_baseline_score": 67.9
+    },
+    "jd_02_data_analyst__resume_06": {
+      "jd": "jds/jd_02_data_analyst.json",
+      "label": 3,
+      "llm_score": 21.4,
+      "keyword_baseline_score": 7.1
+    },
+    "jd_02_data_analyst__resume_11": {
+      "jd": "jds/jd_02_data_analyst.json",
+      "label": 2,
+      "llm_score": 28.6,
+      "keyword_baseline_score": 7.1
+    },
+    "jd_02_data_analyst__resume_12": {
+      "jd": "jds/jd_02_data_analyst.json",
+      "label": 5,
+      "llm_score": 85.7,
+      "keyword_baseline_score": 50.0
+    },
+    "jd_02_data_analyst__resume_17": {
+      "jd": "jds/jd_02_data_analyst.json",
+      "label": 3,
+      "llm_score": 64.3,
+      "keyword_baseline_score": 53.6
+    },
+    "jd_02_data_analyst__resume_21": {
+      "jd": "jds/jd_02_data_analyst.json",
+      "label": 3,
+      "llm_score": 28.6,
+      "keyword_baseline_score": 7.1
+    },
+    "jd_03_devops__resume_03": {
+      "jd": "jds/jd_03_devops.json",
+      "label": 4,
+      "llm_score": 78.6,
+      "keyword_baseline_score": 39.3
+    },
+    "jd_03_devops__resume_07": {
+      "jd": "jds/jd_03_devops.json",
+      "label": 2,
+      "llm_score": 7.1,
+      "keyword_baseline_score": 7.1
+    },
+    "jd_03_devops__resume_12": {
+      "jd": "jds/jd_03_devops.json",
+      "label": 1,
+      "llm_score": 7.1,
+      "keyword_baseline_score": 7.1
+    },
+    "jd_03_devops__resume_21": {
+      "jd": "jds/jd_03_devops.json",
+      "label": 4,
+      "llm_score": 50.0,
+      "keyword_baseline_score": 17.9
+    },
+    "jd_03_devops__resume_23": {
+      "jd": "jds/jd_03_devops.json",
+      "label": 3,
+      "llm_score": 85.7,
+      "keyword_baseline_score": 57.1
+    },
+    "jd_03_devops__resume_28": {
+      "jd": "jds/jd_03_devops.json",
+      "label": 4,
+      "llm_score": 85.7,
+      "keyword_baseline_score": 64.3
+    },
+    "jd_04_frontend_react__resume_01": {
+      "jd": "jds/jd_04_frontend_react.json",
+      "label": 2,
+      "llm_score": 5.6,
+      "keyword_baseline_score": 0.0
+    },
+    "jd_04_frontend_react__resume_04": {
+      "jd": "jds/jd_04_frontend_react.json",
+      "label": 3,
+      "llm_score": 55.6,
+      "keyword_baseline_score": 57.1
+    },
+    "jd_04_frontend_react__resume_07": {
+      "jd": "jds/jd_04_frontend_react.json",
+      "label": 1,
+      "llm_score": 0.0,
+      "keyword_baseline_score": 0.0
+    },
+    "jd_04_frontend_react__resume_09": {
+      "jd": "jds/jd_04_frontend_react.json",
+      "label": 4,
+      "llm_score": 66.7,
+      "keyword_baseline_score": 50.0
+    },
+    "jd_04_frontend_react__resume_12": {
+      "jd": "jds/jd_04_frontend_react.json",
+      "label": 1,
+      "llm_score": 0.0,
+      "keyword_baseline_score": 0.0
+    },
+    "jd_04_frontend_react__resume_14": {
+      "jd": "jds/jd_04_frontend_react.json",
+      "label": 3,
+      "llm_score": 83.3,
+      "keyword_baseline_score": 64.3
+    },
+    "jd_05_customer_success__resume_01": {
+      "jd": "jds/jd_05_customer_success.json",
+      "label": 2,
+      "llm_score": 0.0,
+      "keyword_baseline_score": 0.0
+    },
+    "jd_05_customer_success__resume_07": {
+      "jd": "jds/jd_05_customer_success.json",
+      "label": 2,
+      "llm_score": 0.0,
+      "keyword_baseline_score": 0.0
+    },
+    "jd_05_customer_success__resume_10": {
+      "jd": "jds/jd_05_customer_success.json",
+      "label": 3,
+      "llm_score": 92.9,
+      "keyword_baseline_score": 39.3
+    },
+    "jd_05_customer_success__resume_12": {
+      "jd": "jds/jd_05_customer_success.json",
+      "label": 1,
+      "llm_score": 7.1,
+      "keyword_baseline_score": 0.0
+    },
+    "jd_05_customer_success__resume_20": {
+      "jd": "jds/jd_05_customer_success.json",
+      "label": 4,
+      "llm_score": 57.1,
+      "keyword_baseline_score": 32.1
+    },
+    "jd_05_customer_success__resume_30": {
+      "jd": "jds/jd_05_customer_success.json",
+      "label": 4,
+      "llm_score": 92.9,
+      "keyword_baseline_score": 46.4
+    }
+  }
+}

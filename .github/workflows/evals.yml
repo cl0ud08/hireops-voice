@@ -1,0 +1,73 @@
+name: Live LLM evals (manual)
+
+# Manual only (SPEC §6, decided 2026-12-15): no schedule, never on pull requests or pushes.
+# Live evals send synthetic resumes to the Gemini free tier, which may use them to improve
+# Google's products; only synthetic data ever goes through it. No repository secret is
+# configured by default: without GEMINI_API_KEY this workflow stops with a notice. The normal
+# way to run live evals is locally: `uv run --project backend python -m evals.run --suite scoring`.
+
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Score at most N labeled pairs (empty = all labeled pairs)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  scoring:
+    name: Scoring eval (Gemini free tier)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ENVIRONMENT: development
+      LLM_PROVIDER: gemini
+      # Required settings the eval runner never connects to.
+      DATABASE_URL: postgresql+asyncpg://unused:unused@localhost:5432/unused
+      REDIS_URL: redis://localhost:6379/0
+      RABBITMQ_URL: amqp://unused:unused@localhost:5672/
+    steps:
+      - name: Check for the API key
+        id: key
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "::notice::No GEMINI_API_KEY repository secret; run live evals locally instead."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.key.outputs.present == 'true'
+        uses: actions/checkout@v7
+
+      # setup-uv publishes no floating major tag (e.g. v10); pin the release commit.
+      - if: steps.key.outputs.present == 'true'
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.15"
+          working-directory: backend
+
+      - if: steps.key.outputs.present == 'true'
+        name: Generate the synthetic eval data (seed 42)
+        run: |
+          uv sync --locked --project backend
+          uv run --project backend python backend/scripts/generate_synthetic_data.py --out data --seed 42
+
+      - if: steps.key.outputs.present == 'true'
+        name: Run the scoring eval
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          LIMIT: ${{ inputs.limit }}
+        run: |
+          uv run --project backend python -m evals.run --suite scoring ${LIMIT:+--limit "$LIMIT"}
+
+      - if: steps.key.outputs.present == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: scoring-eval-report
+          path: evals/results/*-scoring-*

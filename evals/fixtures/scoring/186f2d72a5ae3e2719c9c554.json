@@ -1,0 +1,73 @@
+{
+  "key": "186f2d72a5ae3e2719c9c554",
+  "operation": "application.score.verdicts",
+  "output": {
+    "verdicts": [
+      {
+        "evidence": [],
+        "reason": "The resume does not mention client onboarding experience.",
+        "requirement_id": "R1",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume lacks any account management experience.",
+        "requirement_id": "R2",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "There is no mention of CRM systems in the resume.",
+        "requirement_id": "R3",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "No communication skills or experience are highlighted.",
+        "requirement_id": "R4",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention handling renewals.",
+        "requirement_id": "R5",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "Salesforce is not listed in the resume.",
+        "requirement_id": "R6",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "HubSpot is not mentioned in the resume.",
+        "requirement_id": "R7",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "SaaS experience is not indicated in the resume.",
+        "requirement_id": "R8",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "Upselling experience is absent from the resume.",
+        "requirement_id": "R9",
+        "verdict": "not_met"
+      }
+    ]
+  },
+  "schema": "Verdicts",
+  "usage": {
+    "cost_label": "estimated_paid_tier_cost_usd",
+    "cost_usd": 0.0007198,
+    "input_tokens": 416,
+    "latency_ms": 1600,
+    "model": "gemini-3.5-flash-lite",
+    "output_tokens": 238,
+    "provider": "gemini",
+    "tokens_estimated": false
+  }
+}

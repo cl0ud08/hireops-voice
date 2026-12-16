@@ -230,3 +230,72 @@ One entry per non-trivial choice. Rewrite in your own words over time: these are
   prints. Fixed the same day: renderers and manifest share helpers, the PDFs stay byte-identical,
   and a test checks every manifest value appears in each PDF as written
   (`evals/results/2026-12-15-phase1-parse-gemini.md`).
+
+### 2026-12-15: Phase 2 — "deterministic eval" defined (SPEC §6 resolved)
+- **Decision:** deterministic evals are non-LLM checks (every evidence quote exists verbatim in
+  `resume_text`, outputs validate against their schemas, scores are in range) plus recorded LLM
+  responses (fixtures) replayed through the real scoring graph. They run on every PR. Live LLM evals
+  (precision@5, rank correlation, latency, cost) run manually with the Gemini free tier, via a
+  `workflow_dispatch`-only workflow; no repository secret and no schedule for now.
+- **Why:** per-PR checks must be free, fast and repeatable; live model quality is measured on demand.
+- **Alternatives:** live evals on every PR (cost, rate limits, flaky); a scheduled run (needs a
+  repository secret that sends data from CI).
+- **Trade-off:** a model or provider regression shows up only when a live run is made; a prompt
+  change shows up immediately, because fixtures are keyed by prompt and stop replaying.
+
+### 2026-12-15: Phase 2 — requirements stored per job
+- **Decision:** `jobs.requirements` (jsonb) and `jobs.requirements_model` (SPEC §3 amended). The
+  first scoring run for a job extracts the requirement list once, under a row lock, and every
+  application for that job is scored against it.
+- **Why:** extracting per application costs one extra LLM call per candidate and scores candidates
+  for the same job against slightly different lists, which makes rankings inconsistent.
+- **Alternatives:** use the recruiter's must-haves/nice-to-haves verbatim (misses requirements that
+  are only in the JD text); cache in Redis (lost on restart, not auditable).
+- **Trade-off:** editing a job's requirements later needs re-scoring; not built in the MVP.
+
+### 2026-12-15: Phase 2 — application.score worker chained after parsing
+- **Decision:** after a resume is stored, the parse worker queues `application.score`; a scoring
+  worker runs the graph and sets `scored` (score, rationale, audit with tokens and cost) or
+  `score_failed`. Both workers share one consumer (`workers/consumer.py`) and one topology shape
+  per queue (retry queues + DLQ); the retry schedule setting is now `WORKER_RETRY_DELAYS_MS`.
+- **Why:** Phase 3 posts a shortlist, which needs scores in the database; SPEC §4 lists the worker.
+- **Hand-off safety:** the publish happens after the parse commits. If it fails, the parse
+  message is retried, finds the application already `parsed`, and queues scoring again; scoring
+  is idempotent (skips anything not `parsed`, re-checks under a row lock).
+- **Alternatives:** a transactional outbox table (stronger, more machinery); publishing before
+  commit (the scorer could see the application before it is `parsed` and skip it for good).
+- **Trade-off:** a rare duplicate scoring message can cost one extra LLM call; only one result
+  is stored.
+
+### 2026-12-15: Phase 2 — keyword baseline in the eval report
+- **Decision:** a deterministic, no-LLM scorer (`evals/baseline.py`): per recruiter requirement,
+  1 if the term is in a work-experience bullet, 0.5 if only in skills or profile, 0 if missing;
+  same weights as the LLM scorer (must 2, nice 1). The report shows its precision@5 and Spearman
+  beside the LLM's, on the same pairs and labels, labelled "keyword baseline".
+- **Why:** the LLM scorer's numbers mean little without a floor; if a keyword match ranks as
+  well, the LLM cost and latency are not buying ranking quality.
+- **Alternatives:** embedding similarity as the baseline (needs embedding calls; less transparent).
+- **Trade-off:** it relies on the synthetic layouts' section headings; it is an eval tool only,
+  never used for real scoring. It reads labels and never writes them (tested).
+
+### 2026-12-16: Phase 2 — first live scoring eval, committed fixtures, replay tests
+- **Decision:** the developer labeled 30 pairs (6 per JD). The live run on `gemini-3.5-flash-lite`
+  (free tier, `--record`) is committed: 35 fixtures in `evals/fixtures/scoring/` (5 requirement
+  extractions, 30 scoring calls; no repair round was needed) and the report
+  `evals/results/2026-12-16-scoring-gemini-3.5-flash-lite.md/.json`. `evals/tests/test_replay.py`
+  replays the fixtures through the real scoring graph on every PR: each pair reproduces its
+  recorded score, every quote is verbatim in the resume, rationales validate, scores equal the
+  verdict arithmetic, no fixture is stale, and the rebuilt report equals the committed JSON.
+- **Report additions:** per-pair rows (label, LLM score, keyword baseline score) in the JSON, so
+  replay is checked against the report and not against `labels.jsonl` (relabeling does not break
+  CI; it needs a new report); and the 5 pairs where the LLM score is furthest from the label,
+  with the label mapped linearly onto 0-100 (1 -> 0 ... 5 -> 100).
+- **Results:** pooled Spearman 0.79 (keyword baseline 0.72); mean precision@5 0.36 for both.
+  Cost per candidate (estimated paid tier) 0.0024 USD incl. parsing; scoring latency p50 2.9 s.
+- **Caveat:** with 6 labeled pairs per JD, precision@5 takes 5 of 6 pairs and mostly measures how
+  many relevant pairs were labeled; it cannot separate the two scorers. Spearman is the useful
+  number until more pairs are labeled (the report flags precision@5 as indicative).
+- **Fix:** report file names used `Path.with_suffix`, which cut dotted model names
+  (`gemini-3.5-flash-lite` -> `gemini-3`); tested now.
+- **Trade-off:** fixtures pin one model's answers; a prompt change requires a live re-record
+  (free tier, ~2 minutes for 30 pairs).

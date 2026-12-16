@@ -62,9 +62,19 @@ async def _wait_for(url: str, queue: str, within_seconds: float = 5.0) -> list:
 def test_topology_names() -> None:
     topology = unique_topology()
     assert topology.max_attempts == 3
-    assert topology.retry_key(1) == "resume.parse.retry.50ms"
-    assert topology.retry_key(2) == "resume.parse.retry.100ms"
+    assert topology.retry_key(RESUME_PARSE, 1) == "resume.parse.retry.50ms"
+    assert topology.retry_key(RESUME_PARSE, 2) == "resume.parse.retry.100ms"
     assert topology.queue(RESUME_PARSE) == f"{topology.prefix}resume.parse"
+    assert topology.routing_keys() == [
+        "resume.parse",
+        "resume.parse.retry.50ms",
+        "resume.parse.retry.100ms",
+        "resume.parse.dlq",
+        "application.score",
+        "application.score.retry.50ms",
+        "application.score.retry.100ms",
+        "application.score.dlq",
+    ]
 
 
 async def test_declare_is_idempotent_and_creates_quorum_queues(
@@ -73,7 +83,7 @@ async def test_declare_is_idempotent_and_creates_quorum_queues(
     await declare(channel, topology)
     await declare(channel, topology)  # redeclaring with the same arguments is fine
 
-    for key in (RESUME_PARSE, topology.retry_key(1), topology.retry_key(2), RESUME_PARSE_DLQ):
+    for key in topology.routing_keys():
         queue = await channel.declare_queue(topology.queue(key), passive=True)
         assert queue.name == topology.queue(key)
 
@@ -102,7 +112,9 @@ async def test_retry_queue_returns_message_to_main_queue_after_delay(
     await declare(channel, topology)
     message = _message()
 
-    await publish(channel, topology, topology.retry_key(1), message, message_id="m1", attempt=2)
+    await publish(
+        channel, topology, topology.retry_key(RESUME_PARSE, 1), message, message_id="m1", attempt=2
+    )
 
     [received] = await _wait_for(test_settings.rabbitmq_url, topology.queue(RESUME_PARSE))
     assert ResumeParseMessage.model_validate(json.loads(received.body)) == message

@@ -1,0 +1,87 @@
+{
+  "key": "3a91109000a9670b9744588d",
+  "operation": "application.score.verdicts",
+  "output": {
+    "verdicts": [
+      {
+        "evidence": [
+          "Site Reliability Engineer with 4 years of experience in Windows Server, Azure, AWS."
+        ],
+        "reason": "The resume explicitly mentions AWS experience.",
+        "requirement_id": "R1",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Wrote Terraform modules for networking and databases."
+        ],
+        "reason": "The resume shows experience with Terraform.",
+        "requirement_id": "R2",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Migrated 4 services to Kubernetes on AWS EKS."
+        ],
+        "reason": "The resume explicitly states Kubernetes experience.",
+        "requirement_id": "R3",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Skills: Windows Server; Azure; AWS; Linux"
+        ],
+        "reason": "Linux is listed in the skills section.",
+        "requirement_id": "R4",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Cut deployment time by 52% with GitHub Actions pipelines."
+        ],
+        "reason": "CI/CD experience is shown through GitHub Actions pipelines.",
+        "requirement_id": "R5",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Set up Prometheus and Grafana alerting for production."
+        ],
+        "reason": "Prometheus experience is explicitly mentioned.",
+        "requirement_id": "R6",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Set up Prometheus and Grafana alerting for production."
+        ],
+        "reason": "Grafana experience is explicitly mentioned.",
+        "requirement_id": "R7",
+        "verdict": "met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention Ansible.",
+        "requirement_id": "R8",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention Python.",
+        "requirement_id": "R9",
+        "verdict": "not_met"
+      }
+    ]
+  },
+  "schema": "Verdicts",
+  "usage": {
+    "cost_label": "estimated_paid_tier_cost_usd",
+    "cost_usd": 0.0015344,
+    "input_tokens": 523,
+    "latency_ms": 1756,
+    "model": "gemini-3.5-flash-lite",
+    "output_tokens": 551,
+    "provider": "gemini",
+    "tokens_estimated": false
+  }
+}

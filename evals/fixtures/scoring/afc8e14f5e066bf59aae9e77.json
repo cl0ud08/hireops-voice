@@ -1,0 +1,99 @@
+{
+  "key": "afc8e14f5e066bf59aae9e77",
+  "operation": "application.score.verdicts",
+  "output": {
+    "verdicts": [
+      {
+        "evidence": [
+          "Built React components used across 10 product screens"
+        ],
+        "reason": "The resume shows experience building React components.",
+        "requirement_id": "R1",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Migrated a legacy JavaScript codebase to TypeScript"
+        ],
+        "reason": "The resume explicitly mentions migrating to TypeScript.",
+        "requirement_id": "R2",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Migrated a legacy JavaScript codebase to TypeScript"
+        ],
+        "reason": "The resume mentions JavaScript codebase experience.",
+        "requirement_id": "R3",
+        "verdict": "met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention HTML.",
+        "requirement_id": "R4",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention CSS.",
+        "requirement_id": "R5",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention Next.js.",
+        "requirement_id": "R6",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention Tailwind CSS.",
+        "requirement_id": "R7",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [
+          "Wrote unit tests with Jest and React Testing Library"
+        ],
+        "reason": "The resume shows experience with Jest.",
+        "requirement_id": "R8",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Worked with designers to ship an accessible design system"
+        ],
+        "reason": "The resume mentions shipping an accessible design system.",
+        "requirement_id": "R9",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Improved page load time by 56% through code splitting"
+        ],
+        "reason": "The resume shows experience improving performance via page load time reduction.",
+        "requirement_id": "R10",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Built React components used across 10 product screens"
+        ],
+        "reason": "The resume shows experience in building and designing components.",
+        "requirement_id": "R11",
+        "verdict": "met"
+      }
+    ]
+  },
+  "schema": "Verdicts",
+  "usage": {
+    "cost_label": "estimated_paid_tier_cost_usd",
+    "cost_usd": 0.0017797,
+    "input_tokens": 524,
+    "latency_ms": 5807,
+    "model": "gemini-3.5-flash-lite",
+    "output_tokens": 649,
+    "provider": "gemini",
+    "tokens_estimated": false
+  }
+}

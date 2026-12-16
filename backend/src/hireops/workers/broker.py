@@ -1,20 +1,21 @@
 """RabbitMQ topology and publishing for background jobs (RabbitMQ is for background jobs only).
 
-Topology (all durable quorum queues, on one direct exchange):
+Topology (all durable quorum queues, on one direct exchange), the same for every job queue
+(`resume.parse`, `application.score`):
 
     exchange `hireops`
-      resume.parse                    -> queue resume.parse            (the worker consumes this;
-                                         rejected or over-delivered messages dead-letter to the
-                                         DLQ instead of being dropped)
-      resume.parse.retry.<delay>ms    -> queue resume.parse.retry.<delay>ms
-                                         (message TTL = delay, then dead-lettered back to
-                                          `resume.parse`: a delayed retry without plugins)
-      resume.parse.dlq                -> queue resume.parse.dlq        (failed for good; inspect
-                                                                         in the management UI)
+      <job>                    -> queue <job>                (a worker consumes this; rejected or
+                                                              over-delivered messages dead-letter
+                                                              to the DLQ instead of being dropped)
+      <job>.retry.<delay>ms    -> queue <job>.retry.<delay>ms (message TTL = delay, then
+                                                              dead-lettered back to `<job>`: a
+                                                              delayed retry without plugins)
+      <job>.dlq                -> queue <job>.dlq            (failed for good; inspect in the
+                                                              management UI)
 
 Retry queues are named after their delay because RabbitMQ refuses to redeclare a queue with
-different arguments: changing RESUME_PARSE_RETRY_DELAYS_MS simply creates new queues. (Changing
-the arguments of an existing queue means deleting it first; production would use policies.)
+different arguments: changing WORKER_RETRY_DELAYS_MS simply creates new queues. (Changing the
+arguments of an existing queue means deleting it first; production would use policies.)
 `prefix` namespaces every name (tests use a unique prefix so they never share queues).
 """
 
@@ -29,18 +30,34 @@ from pydantic import BaseModel
 from hireops.core.config import Settings
 
 RESUME_PARSE = "resume.parse"
-RESUME_PARSE_DLQ = "resume.parse.dlq"
+APPLICATION_SCORE = "application.score"
+JOBS = (RESUME_PARSE, APPLICATION_SCORE)
+
+
+def dlq(job: str) -> str:
+    return f"{job}.dlq"
+
+
+RESUME_PARSE_DLQ = dlq(RESUME_PARSE)
+APPLICATION_SCORE_DLQ = dlq(APPLICATION_SCORE)
 ATTEMPT_HEADER = "x-attempt"
 CONNECT_TIMEOUT_SECONDS = 5.0
 
 _QUORUM = {"x-queue-type": "quorum"}
 
 
-class ResumeParseMessage(BaseModel):
+class JobMessage(BaseModel):
     application_id: uuid.UUID
-    candidate_id: uuid.UUID
     agency_id: uuid.UUID
+
+
+class ResumeParseMessage(JobMessage):
+    candidate_id: uuid.UUID
     storage_key: str
+
+
+class ApplicationScoreMessage(JobMessage):
+    pass
 
 
 @dataclass(frozen=True)
@@ -50,7 +67,7 @@ class Topology:
 
     @classmethod
     def from_settings(cls, settings: Settings) -> "Topology":
-        return cls(settings.rabbitmq_prefix, tuple(settings.resume_parse_retry_delays_ms))
+        return cls(settings.rabbitmq_prefix, tuple(settings.worker_retry_delays_ms))
 
     @property
     def exchange(self) -> str:
@@ -63,9 +80,17 @@ class Topology:
     def max_attempts(self) -> int:
         return 1 + len(self.retry_delays_ms)
 
-    def retry_key(self, attempt: int) -> str:
-        """Routing key for the retry after failed attempt `attempt` (1-based)."""
-        return f"{RESUME_PARSE}.retry.{self.retry_delays_ms[attempt - 1]}ms"
+    def retry_key(self, job: str, attempt: int) -> str:
+        """Routing key for the retry of `job` after failed attempt `attempt` (1-based)."""
+        return f"{job}.retry.{self.retry_delays_ms[attempt - 1]}ms"
+
+    def routing_keys(self) -> list[str]:
+        """Every queue's routing key (queue name without the prefix)."""
+        keys = []
+        for job in JOBS:
+            retries = [self.retry_key(job, n) for n in range(1, self.max_attempts)]
+            keys += [job, *retries, dlq(job)]
+        return keys
 
 
 async def declare(channel: AbstractChannel, topology: Topology) -> None:
@@ -80,23 +105,24 @@ async def declare(channel: AbstractChannel, topology: Topology) -> None:
         )
         await declared.bind(exchange, routing_key)
 
-    await queue(
-        RESUME_PARSE,
-        **{
-            "x-dead-letter-exchange": topology.exchange,
-            "x-dead-letter-routing-key": RESUME_PARSE_DLQ,
-        },
-    )
-    for attempt, delay in enumerate(topology.retry_delays_ms, start=1):
+    for job in JOBS:
         await queue(
-            topology.retry_key(attempt),
+            job,
             **{
-                "x-message-ttl": delay,
                 "x-dead-letter-exchange": topology.exchange,
-                "x-dead-letter-routing-key": RESUME_PARSE,
+                "x-dead-letter-routing-key": dlq(job),
             },
         )
-    await queue(RESUME_PARSE_DLQ)
+        for attempt, delay in enumerate(topology.retry_delays_ms, start=1):
+            await queue(
+                topology.retry_key(job, attempt),
+                **{
+                    "x-message-ttl": delay,
+                    "x-dead-letter-exchange": topology.exchange,
+                    "x-dead-letter-routing-key": job,
+                },
+            )
+        await queue(dlq(job))
 
 
 async def publish(

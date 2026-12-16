@@ -1,0 +1,77 @@
+{
+  "key": "2a6a72b2b7af44e8c9b4c3e2",
+  "operation": "application.score.verdicts",
+  "output": {
+    "verdicts": [
+      {
+        "evidence": [
+          "PostgreSQL"
+        ],
+        "reason": "The resume lists PostgreSQL under experience and skills.",
+        "requirement_id": "R1",
+        "verdict": "met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention Excel.",
+        "requirement_id": "R2",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention Power BI.",
+        "requirement_id": "R3",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [
+          "Python"
+        ],
+        "reason": "Python is explicitly listed in the skills section.",
+        "requirement_id": "R4",
+        "verdict": "met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention Statistics.",
+        "requirement_id": "R5",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention Tableau.",
+        "requirement_id": "R6",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention Pandas.",
+        "requirement_id": "R7",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention A/B Testing.",
+        "requirement_id": "R8",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention Google Analytics.",
+        "requirement_id": "R9",
+        "verdict": "not_met"
+      }
+    ]
+  },
+  "schema": "Verdicts",
+  "usage": {
+    "cost_label": "estimated_paid_tier_cost_usd",
+    "cost_usd": 0.0012884,
+    "input_tokens": 478,
+    "latency_ms": 2798,
+    "model": "gemini-3.5-flash-lite",
+    "output_tokens": 458,
+    "provider": "gemini",
+    "tokens_estimated": false
+  }
+}

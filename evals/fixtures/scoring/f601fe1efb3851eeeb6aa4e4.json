@@ -1,0 +1,75 @@
+{
+  "key": "f601fe1efb3851eeeb6aa4e4",
+  "operation": "application.score.verdicts",
+  "output": {
+    "verdicts": [
+      {
+        "evidence": [],
+        "reason": "The resume does not mention client onboarding experience.",
+        "requirement_id": "R1",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention account management experience.",
+        "requirement_id": "R2",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention CRM experience.",
+        "requirement_id": "R3",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [
+          "presented results to leadership"
+        ],
+        "reason": "The candidate has presentation experience but lacks direct general communication skills specific to client management.",
+        "requirement_id": "R4",
+        "verdict": "partial"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention renewals experience.",
+        "requirement_id": "R5",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "Salesforce is not mentioned in the resume.",
+        "requirement_id": "R6",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "HubSpot is not mentioned in the resume.",
+        "requirement_id": "R7",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "SaaS experience is not explicitly mentioned.",
+        "requirement_id": "R8",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "Upselling is not mentioned in the resume.",
+        "requirement_id": "R9",
+        "verdict": "not_met"
+      }
+    ]
+  },
+  "schema": "Verdicts",
+  "usage": {
+    "cost_label": "estimated_paid_tier_cost_usd",
+    "cost_usd": 0.0013055,
+    "input_tokens": 510,
+    "latency_ms": 1954,
+    "model": "gemini-3.5-flash-lite",
+    "output_tokens": 461,
+    "provider": "gemini",
+    "tokens_estimated": false
+  }
+}

@@ -22,7 +22,7 @@ from alembic.config import Config
 from sqlalchemy.engine import URL, make_url
 
 from hireops.core.config import Settings, get_settings
-from hireops.workers.broker import RESUME_PARSE, RESUME_PARSE_DLQ, Topology, declare
+from hireops.workers.broker import RESUME_PARSE, Topology, declare
 
 _SAFE_DB_NAME = re.compile(r"^[A-Za-z0-9_]+_test$")
 ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
@@ -167,8 +167,7 @@ def unique_topology() -> Topology:
 
 
 def _queue_names(topology: Topology) -> list[str]:
-    retry = [topology.retry_key(n) for n in range(1, topology.max_attempts)]
-    return [topology.queue(key) for key in (RESUME_PARSE, *retry, RESUME_PARSE_DLQ)]
+    return [topology.queue(key) for key in topology.routing_keys()]
 
 
 async def delete_topology(url: str, topology: Topology) -> None:
@@ -230,7 +229,7 @@ def rabbit(test_settings: Settings) -> Iterator[Rabbit]:
     settings = test_settings.model_copy(
         update={
             "rabbitmq_prefix": topology.prefix,
-            "resume_parse_retry_delays_ms": list(topology.retry_delays_ms),
+            "worker_retry_delays_ms": list(topology.retry_delays_ms),
         }
     )
     yield Rabbit(settings, topology)
