@@ -84,6 +84,13 @@ def test_settings(tmp_path_factory: pytest.TempPathFactory) -> Settings:
             "gemini_api_key": None,
             "langfuse_public_key": None,
             "langfuse_secret_key": None,
+            # Nor the real Slack workspace: tests that need Slack use the fake server
+            # (`slack_api` fixture); everything else runs with Slack unconfigured.
+            "slack_bot_token": None,
+            "slack_signing_secret": None,
+            "slack_approvals_channel_id": None,
+            "slack_approver_user_ids": [],
+            "slack_api_base_url": "http://127.0.0.1:9/api/",
         }
     )
 

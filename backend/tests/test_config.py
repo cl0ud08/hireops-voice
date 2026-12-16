@@ -145,3 +145,16 @@ def test_approver_ids_parse_from_env_json(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setenv("SLACK_APPROVER_USER_IDS", '["U01", "U02"]')
 
     assert _settings().slack_approver_user_ids == ["U01", "U02"]
+
+
+def test_tests_never_use_real_credentials_from_dotenv(test_settings: Settings) -> None:
+    """Values a developer keeps in .env (provider keys, Slack app) never reach a test."""
+    assert test_settings.anthropic_api_key is None
+    assert test_settings.openai_api_key is None
+    assert test_settings.gemini_api_key is None
+    assert test_settings.langfuse_secret_key is None
+    assert not test_settings.slack_configured
+    assert test_settings.slack_bot_token is None
+    assert test_settings.slack_signing_secret is None
+    assert test_settings.slack_approver_user_ids == []
+    assert test_settings.slack_api_base_url.startswith("http://127.0.0.1:")
