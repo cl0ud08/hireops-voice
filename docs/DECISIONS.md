@@ -277,3 +277,25 @@ One entry per non-trivial choice. Rewrite in your own words over time: these are
 - **Alternatives:** embedding similarity as the baseline (needs embedding calls; less transparent).
 - **Trade-off:** it relies on the synthetic layouts' section headings; it is an eval tool only,
   never used for real scoring. It reads labels and never writes them (tested).
+
+### 2026-12-16: Phase 2 — first live scoring eval, committed fixtures, replay tests
+- **Decision:** the developer labeled 30 pairs (6 per JD). The live run on `gemini-3.5-flash-lite`
+  (free tier, `--record`) is committed: 35 fixtures in `evals/fixtures/scoring/` (5 requirement
+  extractions, 30 scoring calls; no repair round was needed) and the report
+  `evals/results/2026-12-16-scoring-gemini-3.5-flash-lite.md/.json`. `evals/tests/test_replay.py`
+  replays the fixtures through the real scoring graph on every PR: each pair reproduces its
+  recorded score, every quote is verbatim in the resume, rationales validate, scores equal the
+  verdict arithmetic, no fixture is stale, and the rebuilt report equals the committed JSON.
+- **Report additions:** per-pair rows (label, LLM score, keyword baseline score) in the JSON, so
+  replay is checked against the report and not against `labels.jsonl` (relabeling does not break
+  CI; it needs a new report); and the 5 pairs where the LLM score is furthest from the label,
+  with the label mapped linearly onto 0-100 (1 -> 0 ... 5 -> 100).
+- **Results:** pooled Spearman 0.55 (keyword baseline 0.38); mean precision@5 0.36 for both.
+  Cost per candidate (estimated paid tier) 0.0024 USD incl. parsing; scoring latency p50 2.9 s.
+- **Caveat:** with 6 labeled pairs per JD, precision@5 takes 5 of 6 pairs and mostly measures how
+  many relevant pairs were labeled; it cannot separate the two scorers. Spearman is the useful
+  number until more pairs are labeled (the report flags precision@5 as indicative).
+- **Fix:** report file names used `Path.with_suffix`, which cut dotted model names
+  (`gemini-3.5-flash-lite` -> `gemini-3`); tested now.
+- **Trade-off:** fixtures pin one model's answers; a prompt change requires a live re-record
+  (free tier, ~2 minutes for 30 pairs).

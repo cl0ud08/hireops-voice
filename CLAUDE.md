@@ -56,9 +56,14 @@ Run from the repo root. First time: `cp .env.example .env`.
   generated resumes to the running API and waits for the worker; state in `data/parse_batch.json`)
 - `uv run --project backend python backend/scripts/parse_accuracy_report.py --worker-log worker.log`
   (Markdown report: outcomes, cost, latency, per-field accuracy vs manifest, hallucination check)
+- `uv run --project backend pytest -c backend/pyproject.toml evals/tests` (deterministic evals:
+  no network, no keys; replays the committed fixtures in `evals/fixtures/scoring/`)
+- `uv run --project backend python -m evals.label` (label pairs 1-5 yourself; `--relabel <pair_id>`)
+- `uv run --project backend python -m evals.run --suite scoring` (live Gemini free-tier eval of the
+  labeled pairs; `--record` saves fixtures; `--replay` prints the report from fixtures; writes
+  `evals/results/<date>-scoring-<model>.md/.json`; progress in `data/eval_scoring_state.json`)
 
 ### Planned (do not assume these work until moved to Implemented)
-- `uv run --project backend python -m evals.run --suite scoring` (run from repo root)
 - `cd web && npm run dev`
 
 ## Engineering rules
