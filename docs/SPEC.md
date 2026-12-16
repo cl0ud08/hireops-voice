@@ -46,9 +46,18 @@ subscriptions and billing are out of scope.
   - `resume_text` is the text extracted from the resume; Phase 2 validates evidence quotes against it
 - `applications` (id, agency_id, job_id, candidate_id, stage, score float, rationale jsonb, created_at, updated_at)
   - `stage` stored as text with a check constraint (easier to evolve than a Postgres enum).
-    Phase 1–2 stages: `received`, `parsed`, `parse_failed`, `scored`, `score_failed`
+    Phase 1–2 stages: `received`, `parsed`, `parse_failed`, `scored`, `score_failed`.
+    Phase 3 stages: `awaiting_call_approval`, `call_approved`, `call_rejected`
   - `rationale` holds per-requirement verdicts with validated verbatim evidence quotes
-- `approvals` (id, agency_id, application_id, action, status, requested_at, decided_by, decided_at, slack_ts)
+- `approvals` (id, agency_id, application_id, action, status, requested_at, decided_by, decided_at, slack_channel, slack_ts)
+  - `action` and `status` are text with check constraints: action `call` (Phase 3; later phases add
+    `ats_write`, `booking`, `message`), status `pending` | `approved` | `rejected`
+  - at most one pending approval per (application, action) (partial unique index); `decided_by` and
+    `decided_at` are both set exactly when the status is not `pending`
+  - `decided_by` is `slack:<Slack member id>` until Phase 4 links Slack users to accounts
+  - `slack_channel` + `slack_ts` identify the message the approval was posted in (amended 2026-12-16)
+- LangGraph checkpoint tables (`checkpoints`, `checkpoint_blobs`, `checkpoint_writes`,
+  `checkpoint_migrations`), owned by `langgraph-checkpoint-postgres` and created by the Phase 3 migration
 - `calls` (id, agency_id, application_id, provider, status, started_at, ended_at, transcript jsonb,
   turn_latencies_ms int[], cost_inr numeric, recording_enabled bool default false, recording_url,
   consent_status, consent_at, consent_method)
@@ -82,16 +91,23 @@ vectors (the `embedding_model` column records which model produced each).
 - **Telephony:** Exotel first (India), interface allows Twilio later
 
 ### Services
-- **API (FastAPI):** auth, jobs, application upload, approvals (Slack callback), call webhooks, metrics.
-  Slack requests verified with the signing secret.
-- **Workers (RabbitMQ):** `resume.parse`, `application.score`, `call.postprocess`. Retries + dead-letter queue.
-- **Agent (LangGraph), graph `screening_pipeline`:**
-  `load_context → extract_requirements → score_requirements → aggregate
-  → request_approval(call) → place_call → [voice] → build_scorecard
-  → request_approval(ats_write) → write_ats (MCP)
-  → propose_slots → request_approval(booking) → book_interview
-  → request_approval(message) → notify_whatsapp`.
-  Postgres checkpointer so runs survive restarts.
+- **API (FastAPI):** auth, jobs, application upload, shortlist (`POST /jobs/{job_id}/shortlist?k=5`,
+  recruiter-triggered: posts the job's top-k scored candidates to Slack), approvals (Slack callback
+  `POST /slack/events`), call webhooks, metrics. Slack requests verified with the signing secret; only
+  Slack members listed in `SLACK_APPROVER_USER_IDS` can decide.
+- **Workers (RabbitMQ):** `resume.parse`, `application.score`, `approval.resume`, `call.postprocess`.
+  Retries + dead-letter queue.
+- **Agent (LangGraph), graph `screening_pipeline`** (amended 2026-12-16):
+  - Scoring, per application in the `application.score` worker (no checkpointer: a few seconds,
+    retried whole): `load_context → extract_requirements → score_requirements → aggregate`.
+  - From the shortlist on, one checkpointed thread per application (thread id = application id),
+    started by the recruiter's shortlist request: `load_context → request_approval(call)
+    → place_call → [voice] → build_scorecard → request_approval(ats_write) → write_ats (MCP)
+    → propose_slots → request_approval(booking) → book_interview → request_approval(message)
+    → notify_whatsapp`. Each `request_approval` creates the approval and waits in `interrupt()`;
+    the Slack callback records the decision and the `approval.resume` worker resumes the thread.
+    Phase 3 ends the thread after the call decision; Phase 7b adds `place_call`.
+  - Postgres checkpointer so runs survive restarts.
 - **MCP ATS server:** tools `list_jobs`, `get_application`, `update_stage`, `add_scorecard`, `add_note`.
   The "ATS" is the HireOps database exposed through MCP. Typed inputs, validation, audit logging.
 - **Voice bot (Pipecat):** WebRTC transport in dev, Exotel for phone → VAD → STT → LLM → TTS.
@@ -103,7 +119,9 @@ vectors (the `embedding_model` column records which model produced each).
 ### Compliance (review required before deployment)
 Candidate consent to calls/recording, data retention and deletion, and applicable Indian privacy
 (DPDP Act 2023) and telecom (TRAI) rules must be reviewed before any real deployment. Technical
-implementation alone does not establish legal compliance.
+implementation alone does not establish legal compliance. Shortlists send candidate names, titles,
+scores and scoring summaries to the agency's Slack workspace: include Slack as a processor in that
+review.
 
 ## 5. Build plan — three shippable slices
 
