@@ -10,6 +10,7 @@ ENVIRONMENT=production). SDK exceptions are mapped to LLMTransientError (retry l
 LLMPermanentError (the same input will fail again), so callers never import an SDK.
 """
 
+import asyncio
 import functools
 import hashlib
 import json
@@ -21,6 +22,7 @@ from pathlib import Path
 from types import TracebackType
 from typing import Any, Protocol
 
+import aiohttp
 import anthropic
 import httpx2
 import openai
@@ -158,6 +160,10 @@ def classify_sdk_error(exc: Exception) -> LLMError:
         return LLMPermanentError(name)
     if isinstance(exc, httpx2.TransportError):
         return LLMTransientError(type(exc).__name__)  # Gemini SDK: connection errors, timeouts
+    # The Gemini SDK sends async requests with aiohttp whenever it is installed (slack-bolt's
+    # async client needs it): connection errors and timeouts are transient there too.
+    if isinstance(exc, (aiohttp.ClientConnectionError, asyncio.TimeoutError)):
+        return LLMTransientError(type(exc).__name__)
     if isinstance(exc, ValidationError):
         return LLMTransientError("output failed schema validation")
     return LLMPermanentError(type(exc).__name__)

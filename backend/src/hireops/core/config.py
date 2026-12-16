@@ -8,7 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -60,6 +60,41 @@ class Settings(BaseSettings):
     worker_retry_delays_ms: list[int] = Field(default=[10_000, 60_000], min_length=1)
     # Messages the resume.parse worker processes concurrently (bounded for LLM rate limits).
     worker_prefetch: int = Field(default=4, gt=0)
+
+    # Slack approvals (Phase 3). Optional in development and tests (the shortlist endpoint and
+    # the Slack callback answer 503 until configured); required when ENVIRONMENT=production.
+    slack_bot_token: SecretStr | None = None  # xoxb-...
+    slack_signing_secret: SecretStr | None = None
+    slack_approvals_channel_id: str | None = None  # C0123456789
+    # Slack member ids allowed to approve or reject (JSON list). Empty: nobody can approve.
+    slack_approver_user_ids: list[str] = Field(default_factory=list)
+    # Slack Web API base URL; tests point it at a local fake Slack server.
+    slack_api_base_url: str = "https://slack.com/api/"
+
+    @property
+    def slack_configured(self) -> bool:
+        return bool(
+            self.slack_bot_token and self.slack_signing_secret and self.slack_approvals_channel_id
+        )
+
+    @model_validator(mode="after")
+    def _slack_required_in_production(self) -> "Settings":
+        if self.environment == "production":
+            missing = [
+                name
+                for name in (
+                    "slack_bot_token",
+                    "slack_signing_secret",
+                    "slack_approvals_channel_id",
+                    "slack_approver_user_ids",
+                )
+                if not getattr(self, name)
+            ]
+            if missing:
+                raise ValueError(
+                    "ENVIRONMENT=production requires " + ", ".join(m.upper() for m in missing)
+                )
+        return self
 
 
 @lru_cache
