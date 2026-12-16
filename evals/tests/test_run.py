@@ -149,3 +149,39 @@ async def test_report_puts_the_keyword_baseline_beside_the_llm(data_dir: Path) -
     assert base["pairs"] == 10
     assert set(base["precision_at_5"]["per_jd"]) == set(data["precision_at_5"]["per_jd"])
     assert build_report(state, labels, date="2026-12-15")[1]["keyword_baseline"] is None
+
+
+async def test_report_lists_the_largest_label_disagreements(data_dir: Path) -> None:
+    state = await run_suite(
+        PAIRS, data_dir=data_dir, llm=HonestLLM(), state=new_state("fake-model", "fake")
+    )
+    labels = _labels()
+
+    markdown, data = build_report(state, labels, date="2026-12-15")
+
+    rows = data["disagreements"]
+    assert len(rows) == run.DISAGREEMENTS_SHOWN
+    gaps = [abs(r["gap"]) for r in rows]
+    assert gaps == sorted(gaps, reverse=True)
+    every = [abs(r["score"] - (labels[pid] - 1) * 25) for pid, r in state["results"].items()]
+    assert gaps[0] == max(every)
+    for row in rows:
+        assert row["gap"] == state["results"][row["pair_id"]]["score"] - (row["label"] - 1) * 25
+    assert "## Top 5 disagreements with the developer's labels" in markdown
+    assert rows[0]["pair_id"] in markdown
+
+
+def test_label_maps_onto_the_score_scale() -> None:
+    assert [run.label_on_score_scale(n) for n in (1, 2, 3, 4, 5)] == [0, 25, 50, 75, 100]
+
+
+def test_report_file_names_keep_dotted_model_names(tmp_path: Path) -> None:
+    data = {"date": "2026-12-16", "model": "gemini-3.5-flash-lite"}
+
+    path = run.write_report("# r\n", data, tmp_path)
+
+    assert path.name == "2026-12-16-scoring-gemini-3.5-flash-lite.md"
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "2026-12-16-scoring-gemini-3.5-flash-lite.json",
+        "2026-12-16-scoring-gemini-3.5-flash-lite.md",
+    ]

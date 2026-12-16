@@ -58,6 +58,7 @@ BACKOFF_SECONDS = (10, 30, 60)
 # Phase 1 parse cost per resume on gemini-3.5-flash-lite (estimated paid-tier, incl. embedding):
 # evals/results/2026-12-15-phase1-parse-gemini.md. Added to give a full cost per candidate.
 PARSE_COST_PER_CANDIDATE_USD = 0.00112
+DISAGREEMENTS_SHOWN = 5
 
 Sleep = Callable[[float], Awaitable[None]]
 
@@ -177,6 +178,35 @@ def _usage(raw: dict[str, Any]) -> Usage:
     return Usage.model_validate(raw)
 
 
+def label_on_score_scale(label: int) -> float:
+    """A 1-5 label on the scorer's 0-100 scale: 1 -> 0, 2 -> 25, ... 5 -> 100."""
+    return (label - 1) * 25.0
+
+
+def disagreements(
+    ok: dict[str, dict[str, Any]],
+    labels: dict[str, int],
+    baseline: dict[str, float] | None,
+    n: int = DISAGREEMENTS_SHOWN,
+) -> list[dict[str, Any]]:
+    """The `n` pairs where the LLM score is furthest from the developer's label (0-100 scale)."""
+    rows = []
+    for pid, r in ok.items():
+        gap = r["score"] - label_on_score_scale(labels[pid])
+        rows.append(
+            {
+                "pair_id": pid,
+                "label": labels[pid],
+                "llm_score": r["score"],
+                "keyword_baseline_score": None if baseline is None else baseline.get(pid),
+                "gap": gap,
+                "llm_summary": r["rationale"]["summary"],
+            }
+        )
+    rows.sort(key=lambda row: (-abs(row["gap"]), row["pair_id"]))
+    return rows[:n]
+
+
 def build_report(
     state: dict[str, Any],
     labels: dict[str, int],
@@ -293,6 +323,16 @@ def build_report(
         "verdicts": dict(sorted(verdicts.items())),
         "failures": {pid: r["error"] for pid, r in sorted(failed.items())},
         "keyword_baseline": None,
+        "disagreements": disagreements(ok, labels, baseline),
+        "pairs": {
+            pid: {
+                "jd": r["jd"],
+                "label": labels[pid],
+                "llm_score": r["score"],
+                "keyword_baseline_score": None if baseline is None else baseline.get(pid),
+            }
+            for pid, r in sorted(ok.items())
+        },
     }
     if baseline is not None:
         compared = {pid: baseline[pid] for pid in ok if pid in baseline}
@@ -342,7 +382,8 @@ def render_markdown(data: dict[str, Any], estimated: bool) -> str:
         "",
         "## Ranking quality",
         "",
-        f"Mean precision@5: **{_fmt(p5['mean'])}**{indicative}  ",
+        f"Mean precision@5: **{_fmt(p5['mean'])}**{indicative}",
+        "",
         f"Spearman rank correlation, pooled: **{_fmt(rho['pooled'])}**",
         "",
         "| JD | labeled | relevant labeled | precision@k | k | Spearman |",
@@ -415,6 +456,24 @@ def render_markdown(data: dict[str, Any], estimated: bool) -> str:
             f"| **mean / pooled** | **{_fmt(p5['mean'])}** | **{_fmt(bp['mean'])}** | "
             f"**{_fmt(rho['pooled'])}** | **{_fmt(brho['pooled'])}** |"
         )
+    if data["disagreements"]:
+        lines += [
+            "",
+            f"## Top {len(data['disagreements'])} disagreements with the developer's labels",
+            "",
+            "Label mapped to the 0-100 score scale (1 -> 0, 2 -> 25, 3 -> 50, 4 -> 75, 5 -> 100); "
+            "gap = LLM score - mapped label, largest |gap| first.",
+            "",
+            "| Pair | label | LLM score | keyword baseline | gap | LLM summary |",
+            "|---|---|---|---|---|---|",
+        ]
+        for d in data["disagreements"]:
+            kb = d["keyword_baseline_score"]
+            lines.append(
+                f"| {d['pair_id']} | {d['label']} | {d['llm_score']:.1f} | "
+                f"{'n/a' if kb is None else f'{kb:.1f}'} | {d['gap']:+.1f} | "
+                f"{d['llm_summary'].replace('|', '/')} |"
+            )
     if data["failures"]:
         lines += ["", "## Failures", ""]
         lines += [f"- `{pid}`: {err}" for pid, err in data["failures"].items()]
@@ -423,10 +482,12 @@ def render_markdown(data: dict[str, Any], estimated: bool) -> str:
 
 def write_report(markdown: str, data: dict[str, Any], out_dir: Path) -> Path:
     model = data["model"].replace("/", "-")
-    stem = out_dir / f"{data['date']}-scoring-{model}"
-    stem.with_suffix(".md").write_text(markdown)
-    stem.with_suffix(".json").write_text(json.dumps(data, indent=2) + "\n")
-    return stem.with_suffix(".md")
+    # Not Path.with_suffix: model names contain dots ("gemini-3.5-flash-lite").
+    stem = f"{data['date']}-scoring-{model}"
+    (out_dir / f"{stem}.json").write_text(json.dumps(data, indent=2) + "\n")
+    path = out_dir / f"{stem}.md"
+    path.write_text(markdown)
+    return path
 
 
 # --- CLI ---------------------------------------------------------------------------------------
