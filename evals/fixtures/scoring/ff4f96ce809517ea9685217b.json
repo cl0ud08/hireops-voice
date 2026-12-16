@@ -1,0 +1,87 @@
+{
+  "key": "ff4f96ce809517ea9685217b",
+  "operation": "application.score.verdicts",
+  "output": {
+    "verdicts": [
+      {
+        "evidence": [
+          "Wrote SQL models for revenue and retention metrics."
+        ],
+        "reason": "The resume explicitly mentions writing SQL models.",
+        "requirement_id": "R1",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Business Analyst with 5 years of experience in A/B Testing, Excel, Tableau."
+        ],
+        "reason": "The resume lists Excel as a core skill and area of experience.",
+        "requirement_id": "R2",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Skills: A/B Testing; Excel; Tableau; R; Power BI"
+        ],
+        "reason": "Power BI is explicitly listed in the skills section.",
+        "requirement_id": "R3",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Automated weekly reporting in Python, saving 50 hours a month."
+        ],
+        "reason": "The resume highlights experience with Python.",
+        "requirement_id": "R4",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Education: B.Sc, Statistics, Institute of Management Studies, Kolkata, 2021"
+        ],
+        "reason": "The candidate holds a B.Sc in Statistics.",
+        "requirement_id": "R5",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Tableau"
+        ],
+        "reason": "Tableau is listed under skills and experience.",
+        "requirement_id": "R6",
+        "verdict": "met"
+      },
+      {
+        "evidence": [],
+        "reason": "Pandas is not mentioned in the resume.",
+        "requirement_id": "R7",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [
+          "Business Analyst with 5 years of experience in A/B Testing, Excel, Tableau."
+        ],
+        "reason": "A/B Testing is explicitly listed as an area of experience.",
+        "requirement_id": "R8",
+        "verdict": "met"
+      },
+      {
+        "evidence": [],
+        "reason": "Google Analytics is not mentioned in the resume.",
+        "requirement_id": "R9",
+        "verdict": "not_met"
+      }
+    ]
+  },
+  "schema": "Verdicts",
+  "usage": {
+    "cost_label": "estimated_paid_tier_cost_usd",
+    "cost_usd": 0.001628,
+    "input_tokens": 510,
+    "latency_ms": 2864,
+    "model": "gemini-3.5-flash-lite",
+    "output_tokens": 590,
+    "provider": "gemini",
+    "tokens_estimated": false
+  }
+}

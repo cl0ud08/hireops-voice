@@ -1,0 +1,83 @@
+{
+  "key": "e7809b31d765113d5fc2fe1f",
+  "operation": "application.score.verdicts",
+  "output": {
+    "verdicts": [
+      {
+        "evidence": [
+          "Wrote SQL models for revenue and retention metrics"
+        ],
+        "reason": "The resume explicitly mentions writing SQL models.",
+        "requirement_id": "R1",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Data Analyst with 1 year of experience in Google Analytics, Tally, Excel."
+        ],
+        "reason": "Excel is listed in the summary and skills section.",
+        "requirement_id": "R2",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Built Power BI dashboards used by 3 business teams"
+        ],
+        "reason": "Experience building Power BI dashboards is stated.",
+        "requirement_id": "R3",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Automated weekly reporting in Python, saving 45 hours a month"
+        ],
+        "reason": "Python is listed under skills and experience.",
+        "requirement_id": "R4",
+        "verdict": "met"
+      },
+      {
+        "evidence": [],
+        "reason": "Statistics is not mentioned anywhere in the resume.",
+        "requirement_id": "R5",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "Tableau is not mentioned in the resume.",
+        "requirement_id": "R6",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "Pandas is not mentioned in the resume.",
+        "requirement_id": "R7",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "A/B Testing is not mentioned in the resume.",
+        "requirement_id": "R8",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [
+          "Data Analyst with 1 year of experience in Google Analytics, Tally, Excel."
+        ],
+        "reason": "Google Analytics is listed in the summary and skills.",
+        "requirement_id": "R9",
+        "verdict": "met"
+      }
+    ]
+  },
+  "schema": "Verdicts",
+  "usage": {
+    "cost_label": "estimated_paid_tier_cost_usd",
+    "cost_usd": 0.0014879,
+    "input_tokens": 418,
+    "latency_ms": 4965,
+    "model": "gemini-3.5-flash-lite",
+    "output_tokens": 545,
+    "provider": "gemini",
+    "tokens_estimated": false
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "key": "b065575d9a58a2408ec52e79",
+  "operation": "application.score.requirements",
+  "output": {
+    "requirements": []
+  },
+  "schema": "ExtractedRequirements",
+  "usage": {
+    "cost_label": "estimated_paid_tier_cost_usd",
+    "cost_usd": 8.65e-05,
+    "input_tokens": 255,
+    "latency_ms": 2680,
+    "model": "gemini-3.5-flash-lite",
+    "output_tokens": 4,
+    "provider": "gemini",
+    "tokens_estimated": false
+  }
+}

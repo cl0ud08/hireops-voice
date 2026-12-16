@@ -1,0 +1,77 @@
+{
+  "key": "62dd0805cb99c2edaf8eafe4",
+  "operation": "application.score.verdicts",
+  "output": {
+    "verdicts": [
+      {
+        "evidence": [
+          "Designed PostgreSQL schemas and optimised slow"
+        ],
+        "reason": "The resume mentions PostgreSQL which implies SQL experience.",
+        "requirement_id": "R1",
+        "verdict": "met"
+      },
+      {
+        "evidence": [],
+        "reason": "No mention of Excel in the resume.",
+        "requirement_id": "R2",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "No mention of Power BI in the resume.",
+        "requirement_id": "R3",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [
+          "Python | REST APIs | Redis | Spring Boot | Docker |"
+        ],
+        "reason": "Python is explicitly listed in the Key Skills section.",
+        "requirement_id": "R4",
+        "verdict": "met"
+      },
+      {
+        "evidence": [],
+        "reason": "No mention of Statistics in the resume.",
+        "requirement_id": "R5",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "No mention of Tableau in the resume.",
+        "requirement_id": "R6",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "No mention of Pandas in the resume.",
+        "requirement_id": "R7",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "No mention of A/B Testing in the resume.",
+        "requirement_id": "R8",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "No mention of Google Analytics in the resume.",
+        "requirement_id": "R9",
+        "verdict": "not_met"
+      }
+    ]
+  },
+  "schema": "Verdicts",
+  "usage": {
+    "cost_label": "estimated_paid_tier_cost_usd",
+    "cost_usd": 0.0008471,
+    "input_tokens": 507,
+    "latency_ms": 1337,
+    "model": "gemini-3.5-flash-lite",
+    "output_tokens": 278,
+    "provider": "gemini",
+    "tokens_estimated": false
+  }
+}

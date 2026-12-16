@@ -1,0 +1,86 @@
+{
+  "key": "24ae93bfcae6a2e8dc459e9c",
+  "operation": "application.score.verdicts",
+  "output": {
+    "verdicts": [
+      {
+        "evidence": [
+          "AWS | Linux | CI/CD | Windows Server | Jenkins | Kubernetes | Grafana | VMware | Terraform"
+        ],
+        "reason": "AWS is explicitly listed in the key skills section.",
+        "requirement_id": "R1",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "AWS | Linux | CI/CD | Windows Server | Jenkins | Kubernetes | Grafana | VMware | Terraform"
+        ],
+        "reason": "Terraform is explicitly listed in the key skills section.",
+        "requirement_id": "R2",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "AWS | Linux | CI/CD | Windows Server | Jenkins | Kubernetes | Grafana | VMware | Terraform"
+        ],
+        "reason": "Kubernetes is explicitly listed in the key skills section.",
+        "requirement_id": "R3",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "AWS | Linux | CI/CD | Windows Server | Jenkins | Kubernetes | Grafana | VMware | Terraform"
+        ],
+        "reason": "Linux is explicitly listed in the key skills section.",
+        "requirement_id": "R4",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Cut deployment time by 29% with GitHub Actions",
+          "AWS | Linux | CI/CD | Windows Server | Jenkins | Kubernetes | Grafana | VMware | Terraform"
+        ],
+        "reason": "CI/CD and GitHub Actions are listed in the resume.",
+        "requirement_id": "R5",
+        "verdict": "met"
+      },
+      {
+        "evidence": [],
+        "reason": "Prometheus is not mentioned anywhere in the resume.",
+        "requirement_id": "R6",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [
+          "AWS | Linux | CI/CD | Windows Server | Jenkins | Kubernetes | Grafana | VMware | Terraform"
+        ],
+        "reason": "Grafana is explicitly listed in the key skills section.",
+        "requirement_id": "R7",
+        "verdict": "met"
+      },
+      {
+        "evidence": [],
+        "reason": "Ansible is not mentioned in the resume.",
+        "requirement_id": "R8",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "Python is not mentioned in the resume.",
+        "requirement_id": "R9",
+        "verdict": "not_met"
+      }
+    ]
+  },
+  "schema": "Verdicts",
+  "usage": {
+    "cost_label": "estimated_paid_tier_cost_usd",
+    "cost_usd": 0.0017133,
+    "input_tokens": 411,
+    "latency_ms": 4845,
+    "model": "gemini-3.5-flash-lite",
+    "output_tokens": 636,
+    "provider": "gemini",
+    "tokens_estimated": false
+  }
+}

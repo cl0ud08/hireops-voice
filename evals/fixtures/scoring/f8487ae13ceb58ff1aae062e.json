@@ -1,0 +1,73 @@
+{
+  "key": "f8487ae13ceb58ff1aae062e",
+  "operation": "application.score.verdicts",
+  "output": {
+    "verdicts": [
+      {
+        "evidence": [],
+        "reason": "The resume does not mention client onboarding experience.",
+        "requirement_id": "R1",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention account management experience.",
+        "requirement_id": "R2",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention CRM experience.",
+        "requirement_id": "R3",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not explicitly highlight communication skills.",
+        "requirement_id": "R4",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention renewals experience.",
+        "requirement_id": "R5",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention Salesforce.",
+        "requirement_id": "R6",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention HubSpot.",
+        "requirement_id": "R7",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention SaaS experience.",
+        "requirement_id": "R8",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not mention upselling experience.",
+        "requirement_id": "R9",
+        "verdict": "not_met"
+      }
+    ]
+  },
+  "schema": "Verdicts",
+  "usage": {
+    "cost_label": "estimated_paid_tier_cost_usd",
+    "cost_usd": 0.0007974,
+    "input_tokens": 508,
+    "latency_ms": 2315,
+    "model": "gemini-3.5-flash-lite",
+    "output_tokens": 258,
+    "provider": "gemini",
+    "tokens_estimated": false
+  }
+}

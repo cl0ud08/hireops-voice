@@ -1,0 +1,27 @@
+{
+  "key": "d31c3c8067505f4fc035a010",
+  "operation": "application.score.requirements",
+  "output": {
+    "requirements": [
+      {
+        "kind": "must",
+        "text": "performance"
+      },
+      {
+        "kind": "must",
+        "text": "clean component design"
+      }
+    ]
+  },
+  "schema": "ExtractedRequirements",
+  "usage": {
+    "cost_label": "estimated_paid_tier_cost_usd",
+    "cost_usd": 0.0002206,
+    "input_tokens": 252,
+    "latency_ms": 2455,
+    "model": "gemini-3.5-flash-lite",
+    "output_tokens": 58,
+    "provider": "gemini",
+    "tokens_estimated": false
+  }
+}

@@ -1,0 +1,89 @@
+{
+  "key": "d3e463a8ff437e26a8889438",
+  "operation": "application.score.verdicts",
+  "output": {
+    "verdicts": [
+      {
+        "evidence": [
+          "SQL"
+        ],
+        "reason": "SQL is explicitly listed in the skills section.",
+        "requirement_id": "R1",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Excel"
+        ],
+        "reason": "Excel is listed under skills.",
+        "requirement_id": "R2",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Power BI"
+        ],
+        "reason": "Power BI is included in the skills section.",
+        "requirement_id": "R3",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Python"
+        ],
+        "reason": "Python is listed in the skills section and work experience.",
+        "requirement_id": "R4",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Statistics"
+        ],
+        "reason": "Statistics is explicitly listed in the skills.",
+        "requirement_id": "R5",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Tableau"
+        ],
+        "reason": "Tableau is listed in the skills section.",
+        "requirement_id": "R6",
+        "verdict": "met"
+      },
+      {
+        "evidence": [],
+        "reason": "Pandas is not mentioned in the resume.",
+        "requirement_id": "R7",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [
+          "A/B Testing"
+        ],
+        "reason": "A/B Testing is listed in skills and work experience.",
+        "requirement_id": "R8",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Google Analytics"
+        ],
+        "reason": "Google Analytics is listed in the skills section.",
+        "requirement_id": "R9",
+        "verdict": "met"
+      }
+    ]
+  },
+  "schema": "Verdicts",
+  "usage": {
+    "cost_label": "estimated_paid_tier_cost_usd",
+    "cost_usd": 0.0008196,
+    "input_tokens": 532,
+    "latency_ms": 1632,
+    "model": "gemini-3.5-flash-lite",
+    "output_tokens": 264,
+    "provider": "gemini",
+    "tokens_estimated": false
+  }
+}

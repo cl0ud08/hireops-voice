@@ -1,0 +1,99 @@
+{
+  "key": "547c013c6882ec39109f39ad",
+  "operation": "application.score.verdicts",
+  "output": {
+    "verdicts": [
+      {
+        "evidence": [
+          "Wrote unit tests with Jest and React Testing Library."
+        ],
+        "reason": "The resume mentions React Testing Library and React-related testing, but does not explicitly list React as a standalone skill.",
+        "requirement_id": "R1",
+        "verdict": "partial"
+      },
+      {
+        "evidence": [
+          "Migrated a legacy JavaScript codebase to TypeScript."
+        ],
+        "reason": "TypeScript is explicitly mentioned in the work experience.",
+        "requirement_id": "R2",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Migrated a legacy JavaScript codebase to TypeScript."
+        ],
+        "reason": "JavaScript is explicitly mentioned in the work experience.",
+        "requirement_id": "R3",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Senior Frontend Engineer with 11 years of experience in HTML."
+        ],
+        "reason": "HTML is explicitly stated in the summary and skills.",
+        "requirement_id": "R4",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Senior Frontend Engineer with 11 years of experience in HTML."
+        ],
+        "reason": "CSS is not explicitly mentioned, though frontend experience is present.",
+        "requirement_id": "R5",
+        "verdict": "partial"
+      },
+      {
+        "evidence": [],
+        "reason": "Next.js is not mentioned in the resume.",
+        "requirement_id": "R6",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "Tailwind CSS is not mentioned in the resume.",
+        "requirement_id": "R7",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [
+          "Wrote unit tests with Jest and React Testing Library."
+        ],
+        "reason": "Jest is explicitly mentioned in the work history.",
+        "requirement_id": "R8",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Worked with designers to ship an accessible design system."
+        ],
+        "reason": "Accessibility is explicitly mentioned in the work history.",
+        "requirement_id": "R9",
+        "verdict": "met"
+      },
+      {
+        "evidence": [],
+        "reason": "Performance optimization is not mentioned in the resume.",
+        "requirement_id": "R10",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "Clean component design is not explicitly mentioned in the resume.",
+        "requirement_id": "R11",
+        "verdict": "not_met"
+      }
+    ]
+  },
+  "schema": "Verdicts",
+  "usage": {
+    "cost_label": "estimated_paid_tier_cost_usd",
+    "cost_usd": 0.0011716,
+    "input_tokens": 497,
+    "latency_ms": 3815,
+    "model": "gemini-3.5-flash-lite",
+    "output_tokens": 409,
+    "provider": "gemini",
+    "tokens_estimated": false
+  }
+}

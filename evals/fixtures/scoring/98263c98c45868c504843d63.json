@@ -1,0 +1,84 @@
+{
+  "key": "98263c98c45868c504843d63",
+  "operation": "application.score.verdicts",
+  "output": {
+    "verdicts": [
+      {
+        "evidence": [],
+        "reason": "The resume does not mention client onboarding experience.",
+        "requirement_id": "R1",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [
+          "Account Manager with 7 years of experience in Retail Sales, Salesforce, Account Management.",
+          "2020-Present: Account Manager at Dash Technologies Pvt Ltd"
+        ],
+        "reason": "The candidate explicitly lists account management experience.",
+        "requirement_id": "R2",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Skills: Retail Sales; Salesforce; Account Management; CRM; Renewals"
+        ],
+        "reason": "CRM is listed under the candidate's skills.",
+        "requirement_id": "R3",
+        "verdict": "met"
+      },
+      {
+        "evidence": [],
+        "reason": "The resume does not explicitly mention communication skills.",
+        "requirement_id": "R4",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [
+          "Improved renewal rate by 33% through quarterly business reviews."
+        ],
+        "reason": "The candidate has proven experience with renewals.",
+        "requirement_id": "R5",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Account Manager with 7 years of experience in Retail Sales, Salesforce, Account Management."
+        ],
+        "reason": "Salesforce is listed as an area of experience.",
+        "requirement_id": "R6",
+        "verdict": "met"
+      },
+      {
+        "evidence": [],
+        "reason": "HubSpot is not mentioned in the resume.",
+        "requirement_id": "R7",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "SaaS experience is not explicitly stated in the resume.",
+        "requirement_id": "R8",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [
+          "Identified upsell opportunities worth Rs 4 lakh."
+        ],
+        "reason": "The candidate has experience with upselling.",
+        "requirement_id": "R9",
+        "verdict": "met"
+      }
+    ]
+  },
+  "schema": "Verdicts",
+  "usage": {
+    "cost_label": "estimated_paid_tier_cost_usd",
+    "cost_usd": 0.0015551,
+    "input_tokens": 467,
+    "latency_ms": 4590,
+    "model": "gemini-3.5-flash-lite",
+    "output_tokens": 566,
+    "provider": "gemini",
+    "tokens_estimated": false
+  }
+}

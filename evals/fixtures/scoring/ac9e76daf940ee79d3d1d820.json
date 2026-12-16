@@ -1,0 +1,77 @@
+{
+  "key": "ac9e76daf940ee79d3d1d820",
+  "operation": "application.score.verdicts",
+  "output": {
+    "verdicts": [
+      {
+        "evidence": [
+          "PostgreSQL"
+        ],
+        "reason": "The resume lists PostgreSQL but not general SQL explicitly.",
+        "requirement_id": "R1",
+        "verdict": "partial"
+      },
+      {
+        "evidence": [],
+        "reason": "Excel is not mentioned in the resume.",
+        "requirement_id": "R2",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "Power BI is not mentioned in the resume.",
+        "requirement_id": "R3",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [
+          "Python"
+        ],
+        "reason": "Python is explicitly listed in the skills and profile.",
+        "requirement_id": "R4",
+        "verdict": "met"
+      },
+      {
+        "evidence": [],
+        "reason": "Statistics is not mentioned in the resume.",
+        "requirement_id": "R5",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "Tableau is not mentioned in the resume.",
+        "requirement_id": "R6",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "Pandas is not mentioned in the resume.",
+        "requirement_id": "R7",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "A/B Testing is not mentioned in the resume.",
+        "requirement_id": "R8",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "Google Analytics is not mentioned in the resume.",
+        "requirement_id": "R9",
+        "verdict": "not_met"
+      }
+    ]
+  },
+  "schema": "Verdicts",
+  "usage": {
+    "cost_label": "estimated_paid_tier_cost_usd",
+    "cost_usd": 0.0013108,
+    "input_tokens": 461,
+    "latency_ms": 1759,
+    "model": "gemini-3.5-flash-lite",
+    "output_tokens": 469,
+    "provider": "gemini",
+    "tokens_estimated": false
+  }
+}

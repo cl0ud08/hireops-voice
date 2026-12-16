@@ -1,0 +1,79 @@
+{
+  "key": "e74075366d9f24e8f10d60df",
+  "operation": "application.score.verdicts",
+  "output": {
+    "verdicts": [
+      {
+        "evidence": [
+          "Python",
+          "Automated weekly reporting in Python, saving 31 hours a month"
+        ],
+        "reason": "The resume lists Python in skills and work experience.",
+        "requirement_id": "R1",
+        "verdict": "met"
+      },
+      {
+        "evidence": [],
+        "reason": "FastAPI is not mentioned in the resume.",
+        "requirement_id": "R2",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [
+          "SQL",
+          "Wrote SQL models for revenue and retention metrics"
+        ],
+        "reason": "The resume shows SQL experience, but PostgreSQL is not explicitly named.",
+        "requirement_id": "R3",
+        "verdict": "partial"
+      },
+      {
+        "evidence": [],
+        "reason": "REST APIs are not mentioned in the resume.",
+        "requirement_id": "R4",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "Docker is not mentioned in the resume.",
+        "requirement_id": "R5",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "AWS is not mentioned in the resume.",
+        "requirement_id": "R6",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "Redis is not mentioned in the resume.",
+        "requirement_id": "R7",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "RabbitMQ is not mentioned in the resume.",
+        "requirement_id": "R8",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "Kubernetes is not mentioned in the resume.",
+        "requirement_id": "R9",
+        "verdict": "not_met"
+      }
+    ]
+  },
+  "schema": "Verdicts",
+  "usage": {
+    "cost_label": "estimated_paid_tier_cost_usd",
+    "cost_usd": 0.0014087,
+    "input_tokens": 529,
+    "latency_ms": 5915,
+    "model": "gemini-3.5-flash-lite",
+    "output_tokens": 500,
+    "provider": "gemini",
+    "tokens_estimated": false
+  }
+}

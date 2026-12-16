@@ -1,0 +1,81 @@
+{
+  "key": "3ef035c63ad886d8e4b40895",
+  "operation": "application.score.verdicts",
+  "output": {
+    "verdicts": [
+      {
+        "evidence": [
+          "Senior Software Engineer with 9 years of experience in PHP, MySQL, FastAPI."
+        ],
+        "reason": "The resume lists Python via FastAPI experience, though primarily mentioning PHP.",
+        "requirement_id": "R1",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "FastAPI; REST APIs; Laravel"
+        ],
+        "reason": "FastAPI is explicitly listed in the skills section.",
+        "requirement_id": "R2",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Designed PostgreSQL schemas and optimised slow queries by 12%."
+        ],
+        "reason": "PostgreSQL experience is explicitly stated in the work experience.",
+        "requirement_id": "R3",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Built REST APIs serving 8 lakh requests per day."
+        ],
+        "reason": "Building REST APIs is explicitly mentioned in the work experience.",
+        "requirement_id": "R4",
+        "verdict": "met"
+      },
+      {
+        "evidence": [],
+        "reason": "Docker is not mentioned anywhere in the resume.",
+        "requirement_id": "R5",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "AWS is not mentioned in the resume.",
+        "requirement_id": "R6",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "Redis is not mentioned in the resume.",
+        "requirement_id": "R7",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "RabbitMQ is not mentioned in the resume.",
+        "requirement_id": "R8",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "Kubernetes is not mentioned in the resume.",
+        "requirement_id": "R9",
+        "verdict": "not_met"
+      }
+    ]
+  },
+  "schema": "Verdicts",
+  "usage": {
+    "cost_label": "estimated_paid_tier_cost_usd",
+    "cost_usd": 0.0009149,
+    "input_tokens": 458,
+    "latency_ms": 2692,
+    "model": "gemini-3.5-flash-lite",
+    "output_tokens": 311,
+    "provider": "gemini",
+    "tokens_estimated": false
+  }
+}

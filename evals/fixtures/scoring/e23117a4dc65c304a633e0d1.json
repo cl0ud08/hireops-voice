@@ -1,0 +1,90 @@
+{
+  "key": "e23117a4dc65c304a633e0d1",
+  "operation": "application.score.verdicts",
+  "output": {
+    "verdicts": [
+      {
+        "evidence": [
+          "Python | REST APIs | Redis | Spring Boot | Docker | PostgreSQL | FastAPI | AWS | PHP"
+        ],
+        "reason": "Python is explicitly listed in the key skills.",
+        "requirement_id": "R1",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Python | REST APIs | Redis | Spring Boot | Docker | PostgreSQL | FastAPI | AWS | PHP"
+        ],
+        "reason": "FastAPI is explicitly listed in the key skills.",
+        "requirement_id": "R2",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Designed PostgreSQL schemas and optimised slow",
+          "Python | REST APIs | Redis | Spring Boot | Docker | PostgreSQL | FastAPI | AWS | PHP"
+        ],
+        "reason": "PostgreSQL is shown in experience and key skills.",
+        "requirement_id": "R3",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Built REST APIs serving 38 lakh requests per day",
+          "Built REST APIs serving 29 lakh requests per day"
+        ],
+        "reason": "The resume mentions building REST APIs.",
+        "requirement_id": "R4",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Containerised services with Docker and set up CI",
+          "Python | REST APIs | Redis | Spring Boot | Docker | PostgreSQL | FastAPI | AWS | PHP"
+        ],
+        "reason": "Docker is mentioned in experience and skills.",
+        "requirement_id": "R5",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Python | REST APIs | Redis | Spring Boot | Docker | PostgreSQL | FastAPI | AWS | PHP"
+        ],
+        "reason": "AWS is listed in the key skills.",
+        "requirement_id": "R6",
+        "verdict": "met"
+      },
+      {
+        "evidence": [
+          "Python | REST APIs | Redis | Spring Boot | Docker | PostgreSQL | FastAPI | AWS | PHP"
+        ],
+        "reason": "Redis is listed in the key skills.",
+        "requirement_id": "R7",
+        "verdict": "met"
+      },
+      {
+        "evidence": [],
+        "reason": "RabbitMQ is not mentioned in the resume.",
+        "requirement_id": "R8",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "Kubernetes is not mentioned in the resume.",
+        "requirement_id": "R9",
+        "verdict": "not_met"
+      }
+    ]
+  },
+  "schema": "Verdicts",
+  "usage": {
+    "cost_label": "estimated_paid_tier_cost_usd",
+    "cost_usd": 0.0011562,
+    "input_tokens": 504,
+    "latency_ms": 1354,
+    "model": "gemini-3.5-flash-lite",
+    "output_tokens": 402,
+    "provider": "gemini",
+    "tokens_estimated": false
+  }
+}

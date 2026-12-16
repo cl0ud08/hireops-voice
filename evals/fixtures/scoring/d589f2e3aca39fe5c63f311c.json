@@ -1,0 +1,77 @@
+{
+  "key": "d589f2e3aca39fe5c63f311c",
+  "operation": "application.score.verdicts",
+  "output": {
+    "verdicts": [
+      {
+        "evidence": [
+          "Automated weekly reporting in Python, saving 46 hours"
+        ],
+        "reason": "The resume mentions Python in the highlights.",
+        "requirement_id": "R1",
+        "verdict": "met"
+      },
+      {
+        "evidence": [],
+        "reason": "FastAPI is not mentioned in the resume.",
+        "requirement_id": "R2",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [
+          "Excel | SQL | R | SAP | Google Analytics"
+        ],
+        "reason": "SQL is listed, but PostgreSQL is not explicitly stated.",
+        "requirement_id": "R3",
+        "verdict": "partial"
+      },
+      {
+        "evidence": [],
+        "reason": "REST APIs are not mentioned in the resume.",
+        "requirement_id": "R4",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "Docker is not mentioned in the resume.",
+        "requirement_id": "R5",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "AWS is not mentioned in the resume.",
+        "requirement_id": "R6",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "Redis is not mentioned in the resume.",
+        "requirement_id": "R7",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "RabbitMQ is not mentioned in the resume.",
+        "requirement_id": "R8",
+        "verdict": "not_met"
+      },
+      {
+        "evidence": [],
+        "reason": "Kubernetes is not mentioned in the resume.",
+        "requirement_id": "R9",
+        "verdict": "not_met"
+      }
+    ]
+  },
+  "schema": "Verdicts",
+  "usage": {
+    "cost_label": "estimated_paid_tier_cost_usd",
+    "cost_usd": 0.0008264,
+    "input_tokens": 413,
+    "latency_ms": 1272,
+    "model": "gemini-3.5-flash-lite",
+    "output_tokens": 281,
+    "provider": "gemini",
+    "tokens_estimated": false
+  }
+}
