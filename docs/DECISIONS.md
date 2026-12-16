@@ -290,7 +290,7 @@ One entry per non-trivial choice. Rewrite in your own words over time: these are
   replay is checked against the report and not against `labels.jsonl` (relabeling does not break
   CI; it needs a new report); and the 5 pairs where the LLM score is furthest from the label,
   with the label mapped linearly onto 0-100 (1 -> 0 ... 5 -> 100).
-- **Results:** pooled Spearman 0.55 (keyword baseline 0.38); mean precision@5 0.36 for both.
+- **Results:** pooled Spearman 0.59 (keyword baseline 0.45); mean precision@5 0.32 for both.
   Cost per candidate (estimated paid tier) 0.0024 USD incl. parsing; scoring latency p50 2.9 s.
 - **Caveat:** with 6 labeled pairs per JD, precision@5 takes 5 of 6 pairs and mostly measures how
   many relevant pairs were labeled; it cannot separate the two scorers. Spearman is the useful

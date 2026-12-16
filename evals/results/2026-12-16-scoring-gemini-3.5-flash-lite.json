@@ -9,7 +9,7 @@
   "pairs_failed": 0,
   "relevant_min_label": 4,
   "precision_at_5": {
-    "mean": 0.36,
+    "mean": 0.32,
     "indicative_only": true,
     "per_jd": {
       "jds/jd_01_backend_python.json": {
@@ -20,11 +20,11 @@
         "relevant_labeled": 1
       },
       "jds/jd_02_data_analyst.json": {
-        "value": 0.8,
+        "value": 0.6,
         "k": 5,
-        "relevant_in_top": 4,
+        "relevant_in_top": 3,
         "labeled": 6,
-        "relevant_labeled": 5
+        "relevant_labeled": 3
       },
       "jds/jd_03_devops.json": {
         "value": 0.4,
@@ -50,11 +50,11 @@
     }
   },
   "spearman": {
-    "pooled": 0.554432847207358,
+    "pooled": 0.5910430714530615,
     "per_jd": {
       "jds/jd_01_backend_python.json": 0.6833148556260078,
-      "jds/jd_02_data_analyst.json": 0.01565560727712874,
-      "jds/jd_03_devops.json": 0.6363636363636364,
+      "jds/jd_02_data_analyst.json": 0.6105686838080208,
+      "jds/jd_03_devops.json": 0.48484848484848486,
       "jds/jd_04_frontend_react.json": 0.5144957554275266,
       "jds/jd_05_customer_success.json": 0.6818181818181818
     }
@@ -102,7 +102,7 @@
   "keyword_baseline": {
     "pairs": 30,
     "precision_at_5": {
-      "mean": 0.36,
+      "mean": 0.32,
       "indicative_only": true,
       "per_jd": {
         "jds/jd_01_backend_python.json": {
@@ -111,9 +111,9 @@
           "relevant_in_top": 1
         },
         "jds/jd_02_data_analyst.json": {
-          "value": 0.8,
+          "value": 0.6,
           "k": 5,
-          "relevant_in_top": 4
+          "relevant_in_top": 3
         },
         "jds/jd_03_devops.json": {
           "value": 0.4,
@@ -133,11 +133,11 @@
       }
     },
     "spearman": {
-      "pooled": 0.37719718859646917,
+      "pooled": 0.4507395068373717,
       "per_jd": {
         "jds/jd_01_backend_python.json": 0.55745196041636,
-        "jds/jd_02_data_analyst.json": -0.3607042096811741,
-        "jds/jd_03_devops.json": 0.6717166132798487,
+        "jds/jd_02_data_analyst.json": 0.2951216261027788,
+        "jds/jd_03_devops.json": 0.5224462547732156,
         "jds/jd_04_frontend_react.json": 0.3592106040535498,
         "jds/jd_05_customer_success.json": 0.8441622892989752
       }
@@ -145,12 +145,12 @@
   },
   "disagreements": [
     {
-      "pair_id": "jd_02_data_analyst__resume_21",
-      "label": 5,
-      "llm_score": 28.6,
-      "keyword_baseline_score": 7.1,
-      "gap": -71.4,
-      "llm_summary": "2/5 must-haves met; 0/4 nice-haves met. Missing must-haves: Excel, Power BI, Statistics."
+      "pair_id": "jd_03_devops__resume_03",
+      "label": 1,
+      "llm_score": 78.6,
+      "keyword_baseline_score": 39.3,
+      "gap": 78.6,
+      "llm_summary": "5/5 must-haves met; 1/4 nice-haves met."
     },
     {
       "pair_id": "jd_04_frontend_react__resume_09",
@@ -169,20 +169,20 @@
       "llm_summary": "3/7 must-haves met (2 partial); 2/4 nice-haves met. Missing must-haves: performance, clean component design."
     },
     {
-      "pair_id": "jd_02_data_analyst__resume_06",
+      "pair_id": "jd_02_data_analyst__resume_11",
       "label": 4,
-      "llm_score": 21.4,
+      "llm_score": 28.6,
       "keyword_baseline_score": 7.1,
-      "gap": -53.6,
-      "llm_summary": "1/5 must-haves met (1 partial); 0/4 nice-haves met. Missing must-haves: Excel, Power BI, Statistics."
+      "gap": -46.4,
+      "llm_summary": "2/5 must-haves met; 0/4 nice-haves met. Missing must-haves: Excel, Power BI, Statistics."
     },
     {
-      "pair_id": "jd_03_devops__resume_03",
-      "label": 2,
-      "llm_score": 78.6,
+      "pair_id": "jd_05_customer_success__resume_10",
+      "label": 3,
+      "llm_score": 92.9,
       "keyword_baseline_score": 39.3,
-      "gap": 53.599999999999994,
-      "llm_summary": "5/5 must-haves met; 1/4 nice-haves met."
+      "gap": 42.900000000000006,
+      "llm_summary": "5/5 must-haves met; 3/4 nice-haves met."
     }
   ],
   "pairs": {
@@ -230,7 +230,7 @@
     },
     "jd_02_data_analyst__resume_06": {
       "jd": "jds/jd_02_data_analyst.json",
-      "label": 4,
+      "label": 3,
       "llm_score": 21.4,
       "keyword_baseline_score": 7.1
     },
@@ -254,13 +254,13 @@
     },
     "jd_02_data_analyst__resume_21": {
       "jd": "jds/jd_02_data_analyst.json",
-      "label": 5,
+      "label": 3,
       "llm_score": 28.6,
       "keyword_baseline_score": 7.1
     },
     "jd_03_devops__resume_03": {
       "jd": "jds/jd_03_devops.json",
-      "label": 2,
+      "label": 1,
       "llm_score": 78.6,
       "keyword_baseline_score": 39.3
     },
