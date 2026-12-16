@@ -6,16 +6,16 @@
 
 ## Ranking quality
 
-Mean precision@5: **0.32** **(indicative only: fewer than 15 labeled pairs per JD)**
+Mean precision@5: **0.36** **(indicative only: fewer than 15 labeled pairs per JD)**
 
-Spearman rank correlation, pooled: **0.59**
+Spearman rank correlation, pooled: **0.79**
 
 | JD | labeled | relevant labeled | precision@k | k | Spearman |
 |---|---|---|---|---|---|
 | jd_01_backend_python | 6 | 1 | 0.20 | 5 | 0.68 |
-| jd_02_data_analyst | 6 | 3 | 0.60 | 5 | 0.61 |
-| jd_03_devops | 6 | 2 | 0.40 | 5 | 0.48 |
-| jd_04_frontend_react | 6 | 0 | 0.00 | 5 | 0.51 |
+| jd_02_data_analyst | 6 | 2 | 0.40 | 5 | 0.71 |
+| jd_03_devops | 6 | 3 | 0.60 | 5 | 0.63 |
+| jd_04_frontend_react | 6 | 1 | 0.20 | 5 | 0.90 |
 | jd_05_customer_success | 6 | 2 | 0.40 | 5 | 0.68 |
 
 ## Latency
@@ -52,11 +52,11 @@ Keyword baseline (no LLM): 1 per must-have found in a work-experience bullet, 0.
 | JD | LLM precision@k | keyword baseline precision@k | LLM Spearman | keyword baseline Spearman |
 |---|---|---|---|---|
 | jd_01_backend_python | 0.20 | 0.20 | 0.68 | 0.56 |
-| jd_02_data_analyst | 0.60 | 0.60 | 0.61 | 0.30 |
-| jd_03_devops | 0.40 | 0.40 | 0.48 | 0.52 |
-| jd_04_frontend_react | 0.00 | 0.00 | 0.51 | 0.36 |
+| jd_02_data_analyst | 0.40 | 0.40 | 0.71 | 0.61 |
+| jd_03_devops | 0.60 | 0.60 | 0.63 | 0.68 |
+| jd_04_frontend_react | 0.20 | 0.20 | 0.90 | 0.75 |
 | jd_05_customer_success | 0.40 | 0.40 | 0.68 | 0.84 |
-| **mean / pooled** | **0.32** | **0.32** | **0.59** | **0.45** |
+| **mean / pooled** | **0.36** | **0.36** | **0.79** | **0.72** |
 
 ## Top 5 disagreements with the developer's labels
 
@@ -64,8 +64,8 @@ Label mapped to the 0-100 score scale (1 -> 0, 2 -> 25, 3 -> 50, 4 -> 75, 5 -> 1
 
 | Pair | label | LLM score | keyword baseline | gap | LLM summary |
 |---|---|---|---|---|---|
-| jd_03_devops__resume_03 | 1 | 78.6 | 39.3 | +78.6 | 5/5 must-haves met; 1/4 nice-haves met. |
-| jd_04_frontend_react__resume_09 | 1 | 66.7 | 50.0 | +66.7 | 5/7 must-haves met; 2/4 nice-haves met. Missing must-haves: HTML, CSS. |
-| jd_04_frontend_react__resume_04 | 1 | 55.6 | 57.1 | +55.6 | 3/7 must-haves met (2 partial); 2/4 nice-haves met. Missing must-haves: performance, clean component design. |
-| jd_02_data_analyst__resume_11 | 4 | 28.6 | 7.1 | -46.4 | 2/5 must-haves met; 0/4 nice-haves met. Missing must-haves: Excel, Power BI, Statistics. |
 | jd_05_customer_success__resume_10 | 3 | 92.9 | 39.3 | +42.9 | 5/5 must-haves met; 3/4 nice-haves met. |
+| jd_01_backend_python__resume_11 | 3 | 85.7 | 64.3 | +35.7 | 5/5 must-haves met; 2/4 nice-haves met. |
+| jd_03_devops__resume_23 | 3 | 85.7 | 57.1 | +35.7 | 5/5 must-haves met; 2/4 nice-haves met. |
+| jd_04_frontend_react__resume_14 | 3 | 83.3 | 64.3 | +33.3 | 7/7 must-haves met; 1/4 nice-haves met. |
+| jd_01_backend_python__resume_02 | 3 | 21.4 | 14.3 | -28.6 | 1/5 must-haves met (1 partial); 0/4 nice-haves met. Missing must-haves: FastAPI, REST APIs, Docker. |
