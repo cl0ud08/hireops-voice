@@ -111,6 +111,19 @@ async def _shortlist(
     approval_ids = [
         uuid.UUID(await pipeline.start(row.id)) for row in ranked if row.stage in STARTABLE
     ]
+    # Who asked, recorded even if the Slack post below fails (the approvals already exist).
+    audit.record(
+        session,
+        agency_id=job.agency_id,
+        actor=actor,
+        action="shortlist.requested",
+        payload={
+            "job_id": str(job.id),
+            "k": k,
+            "approval_ids": [str(i) for i in approval_ids],
+        },
+    )
+    await session.commit()
     entries = await shortlist_entries(session, approval_ids=approval_ids)
     unposted = [e for e in entries if e.status == ApprovalStatus.PENDING and e.slack_ts is None]
     channel, ts = settings.slack_approvals_channel_id, None
