@@ -61,13 +61,19 @@ class Settings(BaseSettings):
     # Messages the resume.parse worker processes concurrently (bounded for LLM rate limits).
     worker_prefetch: int = Field(default=4, gt=0)
 
+    # Auth (Phase 4). The API refuses to start without JWT_SECRET (workers don't need it).
+    # Generate one with: python -c "import secrets; print(secrets.token_urlsafe(48))"
+    jwt_secret: SecretStr | None = None
+    auth_token_ttl_minutes: int = Field(default=480, gt=0)  # 8 hours, no refresh tokens
+    # Secure cookies are sent only over HTTPS; set false only for http://localhost development.
+    auth_cookie_secure: bool = True
+
     # Slack approvals (Phase 3). Optional in development and tests (the shortlist endpoint and
     # the Slack callback answer 503 until configured); required when ENVIRONMENT=production.
     slack_bot_token: SecretStr | None = None  # xoxb-...
     slack_signing_secret: SecretStr | None = None
     slack_approvals_channel_id: str | None = None  # C0123456789
-    # Slack member ids allowed to approve or reject (JSON list). Empty: nobody can approve.
-    slack_approver_user_ids: list[str] = Field(default_factory=list)
+    # Who may approve: active users whose Slack member id is linked (users.slack_user_id).
     # Slack Web API base URL; tests point it at a local fake Slack server.
     slack_api_base_url: str = "https://slack.com/api/"
 
@@ -78,7 +84,22 @@ class Settings(BaseSettings):
         )
 
     @model_validator(mode="after")
-    def _slack_required_in_production(self) -> "Settings":
+    def _jwt_secret_long_enough(self) -> "Settings":
+        if self.jwt_secret is not None and len(self.jwt_secret.get_secret_value()) < 32:
+            raise ValueError("JWT_SECRET must be at least 32 characters")
+        return self
+
+    def require_jwt_secret(self) -> str:
+        """The signing secret; the API calls this at startup so a missing one fails fast."""
+        if self.jwt_secret is None:
+            raise ValueError(
+                "JWT_SECRET is not set. Generate one with: "
+                'python -c "import secrets; print(secrets.token_urlsafe(48))"'
+            )
+        return self.jwt_secret.get_secret_value()
+
+    @model_validator(mode="after")
+    def _required_in_production(self) -> "Settings":
         if self.environment == "production":
             missing = [
                 name
@@ -86,7 +107,7 @@ class Settings(BaseSettings):
                     "slack_bot_token",
                     "slack_signing_secret",
                     "slack_approvals_channel_id",
-                    "slack_approver_user_ids",
+                    "jwt_secret",
                 )
                 if not getattr(self, name)
             ]
@@ -94,6 +115,8 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "ENVIRONMENT=production requires " + ", ".join(m.upper() for m in missing)
                 )
+            if not self.auth_cookie_secure:
+                raise ValueError("ENVIRONMENT=production requires AUTH_COOKIE_SECURE=true")
         return self
 
 

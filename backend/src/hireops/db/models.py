@@ -1,7 +1,7 @@
-"""ORM models (SPEC §3): agencies, jobs, candidates, applications, audit_log, approvals.
+"""ORM models (SPEC §3): agencies, users, jobs, candidates, applications, audit_log, approvals.
 
 Every domain table carries `agency_id` (tenant-ready). The MVP runs a single agency,
-seeded by migration 0002 with DEFAULT_AGENCY_ID, until auth arrives in Phase 4.
+seeded by migration 0002 with DEFAULT_AGENCY_ID; every user (Phase 4) belongs to it.
 """
 
 import uuid
@@ -12,6 +12,7 @@ from typing import Any
 from pgvector.sqlalchemy import VECTOR
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     DateTime,
     Float,
@@ -43,6 +44,11 @@ class ApplicationStage(StrEnum):
     AWAITING_CALL_APPROVAL = "awaiting_call_approval"
     CALL_APPROVED = "call_approved"
     CALL_REJECTED = "call_rejected"
+
+
+class UserRole(StrEnum):
+    ADMIN = "admin"  # everything a recruiter can do, plus user management
+    RECRUITER = "recruiter"
 
 
 class ApprovalAction(StrEnum):
@@ -80,6 +86,32 @@ class Agency(Base):
     created_at: Mapped[datetime] = _created_at()
 
 
+class User(Base):
+    """A recruiter or admin account (Phase 4). The email is stored lowercased.
+
+    `slack_user_id` links the account's Slack member id: only an active, linked user's click
+    on an approval button counts.
+    """
+
+    __tablename__ = "users"
+    __table_args__ = (
+        UniqueConstraint("email"),
+        UniqueConstraint("slack_user_id"),
+        CheckConstraint("role IN ('admin', 'recruiter')", name="role_valid"),
+        CheckConstraint("email = lower(email)", name="email_lowercase"),
+        CheckConstraint("slack_user_id ~ '^[UW][A-Z0-9]{2,}$'", name="slack_user_id_format"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    agency_id: Mapped[uuid.UUID] = _agency_fk()
+    email: Mapped[str] = mapped_column(Text, nullable=False)
+    password_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    role: Mapped[str] = mapped_column(Text, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    slack_user_id: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = _created_at()
+
+
 class Job(Base):
     __tablename__ = "jobs"
 
@@ -99,7 +131,8 @@ class Job(Base):
     # Requirement list extracted once per job by the scoring agent (None until first scored).
     requirements: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
     requirements_model: Mapped[str | None] = mapped_column(Text)
-    # References users once that table exists (Phase 4); free text until then.
+    # The creating user as an actor string, `user:<uuid>` (same form as audit_log.actor). Kept as
+    # text, not a foreign key: jobs created before Phase 4 hold `api:anonymous`.
     created_by: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = _created_at()
 

@@ -69,7 +69,7 @@ def test_upload_stores_records_and_queues(api: Api, resume: bytes) -> None:
     audit = api.db.fetchrow(
         "SELECT actor, payload FROM audit_log WHERE action = 'application.received'"
     )
-    assert audit["actor"] == "api:anonymous"
+    assert audit["actor"] == f"user:{api.user_id}"
     assert json.loads(audit["payload"]) == {
         "application_id": accepted["application_id"],
         "candidate_id": accepted["candidate_id"],
@@ -152,10 +152,11 @@ def test_broker_down_returns_503_and_keeps_the_application(api: Api, resume: byt
     job_id = api.create_job()
     settings = api.settings.model_copy(update={"rabbitmq_url": "amqp://u:p@127.0.0.1:1/"})
 
-    with TestClient(create_app(settings)) as client:
+    with TestClient(create_app(settings), cookies=api.client.cookies) as client:
         response = client.post(
             f"/jobs/{job_id}/applications",
             files={"file": ("r.pdf", resume, "application/pdf")},
+            headers={"X-CSRF-Token": api.client.cookies["hireops_csrf"]},
         )
 
     assert response.status_code == 503

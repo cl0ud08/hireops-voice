@@ -35,7 +35,7 @@ class ShortlistEntry:
     score: float | None
     summary: str | None
     status: str  # pending | approved | rejected
-    decided_by: str | None  # slack:<user id>
+    decided_by: str | None  # slack:<member id> of the decider, or a plain label
     slack_ts: str | None = None  # the message this approval was posted in
 
 

@@ -4,12 +4,14 @@ Bolt verifies every request with the signing secret (HMAC-SHA256 of `v0:{timesta
 constant-time compare, timestamps older than 5 minutes refused) before any listener runs.
 
 A click is applied only if:
-- the clicker is in SLACK_APPROVER_USER_IDS (others get a private "not allowed" note);
+- the clicker's Slack member id is linked to an active HireOps user, admin or recruiter
+  (Phase 4; anyone else gets a private "not allowed" note, checked before anything else);
 - the approval exists and was posted in this very message and channel;
 - it is still pending (`UPDATE ... WHERE status = 'pending'` semantics under a row lock): a
   double click or two recruiters racing has exactly one winner.
 
-The decision and its audit entry commit together; then `approval.resume` is queued (the worker
+`decided_by` is `user:<uuid>`; the audit entry also records the Slack member id. The decision
+and its audit entry commit together; then `approval.resume` is queued (the worker
 resumes the graph, reading the decision from the database) and the message is re-rendered.
 If queuing fails, the worker's startup catch-up resumes it. `process_before_response=True`:
 Slack gets its 200 when the listener finishes, which stays well inside Slack's 3 seconds
@@ -32,8 +34,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from hireops.core.config import Settings
 from hireops.db import audit
-from hireops.db.approvals import shortlist_entries
-from hireops.db.models import Application, Approval, ApprovalStatus, Job
+from hireops.db.approvals import decider_refs, shortlist_entries
+from hireops.db.models import Application, Approval, ApprovalStatus, Job, User
 from hireops.integrations.slack import (
     APPROVE_ACTION,
     REJECT_ACTION,
@@ -58,27 +60,40 @@ async def slack_events(request: Request) -> Response:
 
 @dataclass(frozen=True)
 class Outcome:
-    kind: str  # decided | already_decided | not_found
+    kind: str  # decided | already_decided | not_found | not_allowed
     approval: Approval | None = None
     job_title: str = ""
+    decider: str = ""  # slack:<member id> (or a label) of whoever decided
 
 
 async def record_decision(
     sessionmaker: async_sessionmaker[AsyncSession],
     *,
-    approval_id: uuid.UUID,
+    approval_id: uuid.UUID | None,  # None: the button value was not a UUID
     status: ApprovalStatus,
-    user_id: str,
+    slack_user_id: str,
     channel_id: str,
     message_ts: str,
 ) -> Outcome:
-    """Decide a pending approval posted in this message. One transaction with its audit."""
+    """Decide a pending approval posted in this message, as the active HireOps user linked to
+    this Slack member (any role: admins and recruiters may approve). One transaction with its
+    audit entry; the approval row is locked, so a double click or a race has one winner."""
     async with sessionmaker.begin() as session:
-        approval = await session.scalar(
-            select(Approval).where(Approval.id == approval_id).with_for_update()
+        user = await session.scalar(
+            select(User).where(User.slack_user_id == slack_user_id, User.is_active)
+        )
+        if user is None:
+            return Outcome("not_allowed")
+        approval = (
+            None
+            if approval_id is None
+            else await session.scalar(
+                select(Approval).where(Approval.id == approval_id).with_for_update()
+            )
         )
         if (
             approval is None
+            or approval.agency_id != user.agency_id
             or approval.slack_channel != channel_id
             or approval.slack_ts != message_ts
         ):
@@ -89,9 +104,15 @@ async def record_decision(
             .where(Application.id == approval.application_id)
         )
         if approval.status != ApprovalStatus.PENDING:
-            return Outcome("already_decided", approval, job_title or "")
+            refs = await decider_refs(session, {approval.decided_by or ""})
+            return Outcome(
+                "already_decided",
+                approval,
+                job_title or "",
+                refs.get(approval.decided_by or "", ""),
+            )
         approval.status = status
-        approval.decided_by = f"slack:{user_id}"
+        approval.decided_by = f"user:{user.id}"
         approval.decided_at = datetime.now(UTC)
         audit.record(
             session,
@@ -103,9 +124,10 @@ async def record_decision(
                 "application_id": str(approval.application_id),
                 "approval_action": approval.action,
                 "decision": status.value,
+                "slack_user_id": slack_user_id,
             },
         )
-    return Outcome("decided", approval, job_title or "")
+    return Outcome("decided", approval, job_title or "", f"slack:{slack_user_id}")
 
 
 def create_bolt_app(
@@ -120,7 +142,6 @@ def create_bolt_app(
         client=client,
         process_before_response=True,
     )
-    approvers = set(settings.slack_approver_user_ids)
 
     async def ephemeral(channel: str, user: str, text: str) -> None:
         try:
@@ -146,26 +167,22 @@ def create_bolt_app(
         channel = container.get("channel_id") or (body.get("channel") or {}).get("id", "")
         message_ts = container.get("message_ts") or (body.get("message") or {}).get("ts", "")
         await ack()
-        if user not in approvers:
-            logger.warning("approval click refused: %s is not an approver", user)
-            await ephemeral(channel, user, "You are not allowed to approve or reject calls.")
-            return
         try:
             approval_id = uuid.UUID(action.get("value", ""))
         except ValueError:
             approval_id = None
-        outcome = (
-            Outcome("not_found")
-            if approval_id is None
-            else await record_decision(
-                sessionmaker,
-                approval_id=approval_id,
-                status=status,
-                user_id=user,
-                channel_id=channel,
-                message_ts=message_ts,
-            )
+        outcome = await record_decision(
+            sessionmaker,
+            approval_id=approval_id,
+            status=status,
+            slack_user_id=user,
+            channel_id=channel,
+            message_ts=message_ts,
         )
+        if outcome.kind == "not_allowed":
+            logger.warning("approval click refused: %s is not a linked, active user", user)
+            await ephemeral(channel, user, "You are not allowed to approve or reject calls.")
+            return
         if outcome.kind == "not_found":
             await ephemeral(channel, user, "This approval was not found in this message.")
             return
@@ -173,7 +190,7 @@ def create_bolt_app(
         assert approval is not None
         if outcome.kind == "already_decided":
             word = "approved" if approval.status == ApprovalStatus.APPROVED else "rejected"
-            await ephemeral(channel, user, f"Already {word} by {slack_user(approval.decided_by)}.")
+            await ephemeral(channel, user, f"Already {word} by {slack_user(outcome.decider)}.")
         else:
             try:
                 await broker.publish_approval_resume(

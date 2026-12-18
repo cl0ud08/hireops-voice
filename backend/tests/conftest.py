@@ -13,6 +13,7 @@ import uuid
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import aio_pika
 import asyncpg
@@ -25,13 +26,18 @@ from sqlalchemy.engine import URL, make_url
 from hireops.core.config import Settings, get_settings
 from hireops.workers.broker import RESUME_PARSE, Topology, declare
 
+# Signs test sessions; never the developer's JWT_SECRET from .env.
+TEST_JWT_SECRET = "test-jwt-secret-not-real-0123456789abcdef"
+TEST_REDIS_DB = 15
+TEST_PASSWORD = "test-password-not-real"
+
 _SAFE_DB_NAME = re.compile(r"^[A-Za-z0-9_]+_test$")
 ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
 
 # Tables emptied between tests. `agencies` keeps its migration-seeded row; LangGraph's
 # checkpoint tables are emptied too (their `checkpoint_migrations` versions are kept).
 _DOMAIN_TABLES = (
-    "approvals, applications, candidates, jobs, audit_log,"
+    "approvals, applications, candidates, jobs, audit_log, users,"
     " checkpoints, checkpoint_blobs, checkpoint_writes"
 )
 
@@ -77,6 +83,9 @@ def test_settings(tmp_path_factory: pytest.TempPathFactory) -> Settings:
     return settings.model_copy(
         update={
             "database_url": test_url,
+            # Redis database 15, flushed before every API test (login counters, deny-list,
+            # locks); the developer's database 0 is never touched.
+            "redis_url": urlsplit(settings.redis_url)._replace(path=f"/{TEST_REDIS_DB}").geturl(),
             "storage_dir": tmp_path_factory.mktemp("storage"),
             # Never use real provider or Langfuse credentials from .env in tests.
             "anthropic_api_key": None,
@@ -89,8 +98,10 @@ def test_settings(tmp_path_factory: pytest.TempPathFactory) -> Settings:
             "slack_bot_token": None,
             "slack_signing_secret": None,
             "slack_approvals_channel_id": None,
-            "slack_approver_user_ids": [],
             "slack_api_base_url": "http://127.0.0.1:9/api/",
+            # A fixed test signing secret, never the developer's JWT_SECRET.
+            "jwt_secret": SecretStr(TEST_JWT_SECRET),
+            "auth_cookie_secure": False,  # the test client talks plain http
         }
     )
 
@@ -251,14 +262,74 @@ def rabbit(test_settings: Settings) -> Iterator[Rabbit]:
 # --- API ---------------------------------------------------------------------------------------
 
 
+def flush_test_redis(settings: Settings) -> None:
+    import redis
+
+    assert settings.redis_url.endswith(f"/{TEST_REDIS_DB}"), settings.redis_url
+    client = redis.Redis.from_url(settings.redis_url)
+    try:
+        client.flushdb()
+    finally:
+        client.close()
+
+
+def create_user(
+    db: Db,
+    email: str = "recruiter@example.com",
+    *,
+    role: str = "recruiter",
+    password: str = TEST_PASSWORD,
+    slack_user_id: str | None = None,
+    is_active: bool = True,
+) -> str:
+    """Insert a user with a real Argon2 hash; returns its id."""
+    from hireops.core.security import hash_password
+    from hireops.db.models import DEFAULT_AGENCY_ID
+
+    return str(
+        db.fetchval(
+            "INSERT INTO users (agency_id, email, password_hash, role, slack_user_id, is_active)"
+            " VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+            DEFAULT_AGENCY_ID,
+            email,
+            hash_password(password),
+            role,
+            slack_user_id,
+            is_active,
+        )
+    )
+
+
 class Api:
     """A running app (lifespan entered) wired to isolated test infrastructure."""
 
     def __init__(self, client, settings: Settings, rabbit: Rabbit, db: Db) -> None:
+        self.user_id: str | None = None
         self.client = client
         self.settings = settings
         self.rabbit = rabbit
         self.db = db
+
+    def login(self, email: str, password: str = TEST_PASSWORD):  # noqa: ANN201
+        """Log in; on success later requests carry the session cookie and the CSRF header."""
+        self.client.headers.pop("X-CSRF-Token", None)
+        response = self.client.post("/auth/login", json={"email": email, "password": password})
+        if response.status_code == 200:
+            self.client.headers["X-CSRF-Token"] = self.client.cookies["hireops_csrf"]
+        return response
+
+    def login_as(self, role: str = "recruiter", **user: Any) -> str:
+        """Create a user with this role and log in as them; returns the user id."""
+        email = user.pop("email", f"{role}@example.com")
+        user_id = create_user(self.db, email, role=role, **user)
+        response = self.login(email)
+        assert response.status_code == 200, response.text
+        return user_id
+
+    def logout_client(self) -> None:
+        """Forget the session locally (no request): the next call is unauthenticated."""
+        self.client.cookies.clear()
+        self.client.headers.pop("X-CSRF-Token", None)
 
     def create_job(self, **overrides: Any) -> str:
         body = {
@@ -271,15 +342,27 @@ class Api:
         return response.json()["id"]
 
 
+FIXTURE_RECRUITER = "fixture-recruiter@example.com"
+
+
 @pytest.fixture
-def api(rabbit: Rabbit, db: Db, tmp_path: Path) -> Iterator[Api]:
+def anon_api(rabbit: Rabbit, db: Db, tmp_path: Path) -> Iterator[Api]:
+    """The app with nobody logged in."""
     from fastapi.testclient import TestClient
 
     from hireops.api.main import create_app
 
     settings = rabbit.settings.model_copy(update={"storage_dir": tmp_path / "storage"})
+    flush_test_redis(settings)
     with TestClient(create_app(settings)) as client:
         yield Api(client, settings, rabbit, db)
+
+
+@pytest.fixture
+def api(anon_api: Api) -> Api:
+    """The app with a recruiter logged in (`api.user_id`)."""
+    anon_api.user_id = anon_api.login_as("recruiter", email=FIXTURE_RECRUITER)
+    return anon_api
 
 
 # --- Slack (Phase 3) ---------------------------------------------------------------------------
@@ -303,7 +386,6 @@ def slack_settings(settings: Settings, fake_slack_base_url: str) -> Settings:
             "slack_bot_token": SecretStr("xoxb-test-not-real"),
             "slack_signing_secret": SecretStr(SLACK_SIGNING_SECRET),
             "slack_approvals_channel_id": SLACK_CHANNEL,
-            "slack_approver_user_ids": [SLACK_APPROVER],
             "slack_api_base_url": fake_slack_base_url,
         }
     )
@@ -320,7 +402,12 @@ def slack_api(rabbit: Rabbit, db: Db, tmp_path: Path, fake_slack) -> Iterator[Ap
         rabbit.settings.model_copy(update={"storage_dir": tmp_path / "storage"}),
         fake_slack.base_url,
     )
+    flush_test_redis(settings)
     with TestClient(create_app(settings)) as client:
         api = Api(client, settings, rabbit, db)
         api.slack = fake_slack
+        # The logged-in recruiter is also the linked Slack approver.
+        api.user_id = api.login_as(
+            "recruiter", email=FIXTURE_RECRUITER, slack_user_id=SLACK_APPROVER
+        )
         yield api

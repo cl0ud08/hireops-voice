@@ -316,6 +316,8 @@ One entry per non-trivial choice. Rewrite in your own words over time: these are
   is re-sent; a larger k extends it); decided applications keep their place in the top k.
 
 ### 2026-12-16: Phase 3 — who may approve, and what a click must prove
+- **Superseded 2026-12-18 (Phase 4):** the `SLACK_APPROVER_USER_IDS` list is replaced by Slack
+  member ids linked to active user accounts; the message and row-lock checks below still hold.
 - **Decision:** only Slack members in `SLACK_APPROVER_USER_IDS` can decide; anyone else gets a
   private "not allowed" note and nothing changes. `decided_by` = `slack:<member id>` until Phase 4.
   A click counts only if its approval was posted in that very message and channel and is still
@@ -412,3 +414,83 @@ One entry per non-trivial choice. Rewrite in your own words over time: these are
   (Phase 9 already owns AWS).
 - **Trade-off:** the allowlist must change if the fixture key format changes. Precision@5 can't
   separate the scorers until the eval set grows toward 100 pairs.
+
+### 2026-12-18: Phase 4 — sessions: JWT in an httpOnly cookie, checked against the database (draft)
+- **Decision:** login issues an HS256 JWT (PyJWT; only HS256 accepted; `sub`, `iat`, `exp`, `jti`
+  required) in the `hireops_session` cookie: HttpOnly, SameSite=Lax, Secure unless
+  `AUTH_COOKIE_SECURE=false` (refused in production), 8 hours, no refresh tokens. The token holds
+  only the user id: every request reloads the user and rejects missing or inactive accounts, so
+  deactivation and role changes apply at once. Logout puts the `jti` on a Redis deny-list until the
+  token's expiry. If Redis is unreachable, auth answers 503 (fail closed). `JWT_SECRET` (at least
+  32 characters) is required when the API starts, not by workers.
+- **Why:** SPEC §6 chose a FastAPI-issued JWT in an httpOnly cookie: the Phase 6 dashboard gets a
+  session that page scripts can't read. A database read per request is cheap at this scale and
+  removes the usual "a JWT can't be revoked" problem for deactivation.
+- **Alternatives:** server-side sessions in Redis (revocation for free, but every request depends on
+  Redis for the session itself); role in the token (no per-request read, but stale for 8 hours);
+  Bearer tokens (scripts are simpler, but tokens end up in page JavaScript).
+- **Trade-off:** one user lookup and one Redis call per request; rotating `JWT_SECRET` logs everyone
+  out; no refresh, so a recruiter logs in again after 8 hours.
+
+### 2026-12-18: Phase 4 — CSRF: SameSite=Lax plus a double-submit token (draft)
+- **Decision:** login also sets `hireops_csrf` (readable by the page). Every request other than
+  GET/HEAD/OPTIONS must send the same value in `X-CSRF-Token` (constant-time compare), or gets 403.
+  Checked after the session (401 first).
+- **Why:** cookie auth makes the browser attach the session to cross-site requests; SameSite=Lax
+  stops most of them, but OWASP treats it as defence in depth only.
+- **Alternatives:** SameSite=Strict only; synchronizer tokens stored server-side; Origin header checks.
+- **Trade-off:** every client (dashboard, scripts, curl) must copy the cookie into a header.
+
+### 2026-12-18: Phase 4 — passwords and the login rate limit (draft)
+- **Decision:** Argon2id via `pwdlib` (`PasswordHash.recommended()`, as in FastAPI's security
+  tutorial), 12 to 128 characters, verified in a worker thread. An outdated hash is replaced on
+  login (`verify_and_update`). Unknown email, inactive account and wrong password return the same
+  401 after the same hash work (a dummy verify). Each attempt atomically increments a per-email
+  counter in Redis (`INCR` + `EXPIRE NX` in one MULTI, so the 15-minute window starts at the first
+  attempt) before the password is checked; above 5 the answer is 429 with `Retry-After`. A
+  successful login clears the counter. Failed logins are audited with a SHA-256 of the email, never
+  the address.
+- **Why:** check-then-increment let a burst of concurrent guesses through (a test fires 20 at once:
+  exactly 5 are checked). Hashing on the event loop would have stalled every other request.
+- **Alternatives:** bcrypt; a per-IP limit (no proxy yet, so the client IP isn't reliable);
+  counting only failures (the original, non-atomic version).
+- **Trade-off:** anyone who knows a recruiter's email can lock that email out for 15 minutes at a
+  time (a per-IP limit at the proxy in Phase 9 would soften this). The email digest is unsalted, so
+  it confirms a guessed address but doesn't reveal unknown ones.
+
+### 2026-12-18: Phase 4 — roles, user management and Slack approvers (draft)
+- **Decision:** roles `recruiter` and `admin`; admin = recruiter + user management. The first admin
+  comes from `python -m hireops.cli.users create` (password at a hidden prompt, never an argument);
+  admins use `POST/GET/PATCH /users`. The last active admin can't be demoted or deactivated (admin
+  rows locked during the check). Slack approvals count only when the clicker's member id is linked
+  to an active user (`users.slack_user_id`), checked first and inside the decision's transaction;
+  `decided_by` becomes `user:<uuid>` and the audit entry keeps the Slack member id. Older
+  `slack:U…` values stay and still render. `jobs.created_by` stays text (`user:<uuid>`).
+- **Why:** SPEC requires recruiter approval, not channel membership; linking Slack ids to accounts
+  makes deactivation stop clicks at once and ties every decision to a person. A config list needed
+  a restart and knew nothing about accounts.
+- **Alternatives:** keep `SLACK_APPROVER_USER_IDS`; Slack OAuth sign-in (more setup, not needed for
+  one agency); only admins approve.
+- **Trade-off:** someone must link each recruiter's Slack id; no self-service password change or
+  reset yet (an admin deactivates and recreates).
+
+### 2026-12-18: Phase 4 — proving every route is protected (draft)
+- **Decision:** `test_access.py` lists every served route (FastAPI's `iter_route_contexts`, which
+  applies router prefixes) and fails if a route is neither in `PUBLIC` (`/health`, `/auth/login`,
+  `/slack/events`) nor depends on `current_user`. Every protected route is checked for 401 with no
+  session and six bad sessions (expired, wrong key, `alg: none`, tampered, deleted user,
+  deactivated user), 403 without CSRF, 403 for recruiters on admin routes, and that refused
+  requests write nothing. Removing auth from `POST /jobs` makes these fail (checked). Tests use
+  Redis database 15 and log in through the real endpoint.
+- **Why:** SPEC §5's Phase 4 criterion is about *every* endpoint, including ones added later.
+- **Trade-off:** new routes must be added to the test's lists.
+
+### 2026-12-18: Phase 4 — known limitations (accepted)
+- `/docs`, `/redoc` and `/openapi.json` stay public (no data); decide before deployment (Phase 9).
+- FastAPI parses a multipart body before dependencies run, so an unauthenticated upload is read
+  (not stored) before the 401. The body-size limit at the proxy (Phase 9) bounds it.
+- Login lockout per email can be triggered by anyone who knows the address (see above).
+- Single agency: every user belongs to the seeded agency; the CLI has no `--agency` option.
+- gitleaks: a second allowlist entry covers one fake test secret (`test_config.py`) that was pushed
+  on this branch, scoped to that file and that exact line; history scans report no leaks again.
+  Both entries now match `gitleaks dir` paths (absolute) as well as `gitleaks git` ones.

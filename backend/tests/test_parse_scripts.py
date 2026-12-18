@@ -118,3 +118,50 @@ def test_dsn_drops_the_sqlalchemy_driver() -> None:
     assert asyncpg_dsn("postgresql+asyncpg://u:p@localhost:5432/db") == (
         "postgresql://u:p@localhost:5432/db"
     )
+
+
+def _login_client(status: int, seen: list) -> "httpx2.Client":  # noqa: F821
+    import httpx2
+
+    def handle(request: httpx2.Request) -> httpx2.Response:
+        seen.append(request)
+        if request.url.path == "/auth/login":
+            if status != 200:
+                return httpx2.Response(status, json={"detail": "Incorrect email or password"})
+            return httpx2.Response(
+                200,
+                json={},
+                headers=[
+                    ("set-cookie", "hireops_session=s; HttpOnly; Path=/"),
+                    ("set-cookie", "hireops_csrf=c-token; Path=/"),
+                ],
+            )
+        return httpx2.Response(201, json={"id": "job"})
+
+    return httpx2.Client(base_url="http://api.test", transport=httpx2.MockTransport(handle))
+
+
+def test_batch_script_logs_in_and_sends_csrf() -> None:
+    from scripts.run_parse_batch import login
+
+    seen: list = []
+    with _login_client(200, seen) as client:
+        login(client, "you@example.com", "a-long-password")
+        client.post("/jobs", json={})
+
+    assert json.loads(seen[0].content) == {
+        "email": "you@example.com",
+        "password": "a-long-password",
+    }
+    assert seen[1].headers["x-csrf-token"] == "c-token"
+    assert "hireops_session=s" in seen[1].headers["cookie"]
+
+
+def test_batch_script_stops_when_login_fails() -> None:
+    from scripts.run_parse_batch import login
+
+    with (
+        _login_client(401, []) as client,
+        pytest.raises(SystemExit, match="login failed \\(401\\)"),
+    ):
+        login(client, "you@example.com", "wrong")
