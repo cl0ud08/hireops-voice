@@ -148,6 +148,16 @@ def _output_text(text: str) -> list[dict]:
     return [{"type": "output_text", "text": text, "annotations": []}]
 
 
+# A complete production configuration (production refuses to start without Slack).
+PRODUCTION: dict[str, Any] = {
+    "environment": "production",
+    "slack_bot_token": "xoxb-not-real",
+    "slack_signing_secret": "not-a-real-secret",
+    "slack_approvals_channel_id": "C0TEST",
+    "slack_approver_user_ids": ["U0TEST"],
+}
+
+
 def _settings(**overrides: Any) -> Settings:
     base = {
         "database_url": "postgresql+asyncpg://u:p@localhost/db",

@@ -8,10 +8,11 @@ import logging
 import math
 from typing import Any
 
+import aiohttp
 import httpx2
 import pytest
 from pydantic import SecretStr
-from test_llm import SECRET_PROMPT, FakeLangfuse, MockApi, Person, _settings, ok
+from test_llm import PRODUCTION, SECRET_PROMPT, FakeLangfuse, MockApi, Person, _settings, ok
 
 from hireops.core.llm import (
     EMBEDDING_DIMENSIONS,
@@ -23,6 +24,7 @@ from hireops.core.llm import (
     LLMPermanentError,
     LLMTransientError,
     Tracer,
+    classify_sdk_error,
     create_embedder,
     create_llm,
     gemini_schema,
@@ -170,6 +172,14 @@ async def test_gemini_connection_error_is_transient() -> None:
         await _gemini(api).structured(system="s", user="u", schema=Person, operation="t")
 
 
+@pytest.mark.parametrize(
+    "exc", [aiohttp.ServerDisconnectedError(), aiohttp.ClientOSError(), TimeoutError()]
+)
+def test_aiohttp_connection_errors_are_transient(exc: Exception) -> None:
+    # The Gemini SDK uses aiohttp for async requests whenever it is installed.
+    assert isinstance(classify_sdk_error(exc), LLMTransientError)
+
+
 async def test_unmocked_gemini_request_cannot_reach_google() -> None:
     provider = GeminiProvider(
         model="gemini-3.5-flash-lite", effort="low", tracer=Tracer(None), api_key="test-key"
@@ -187,7 +197,7 @@ def test_gemini_llm_needs_key_and_is_refused_in_production() -> None:
             _settings(
                 llm_provider="gemini",
                 gemini_api_key=SecretStr("k"),
-                environment="production",
+                **PRODUCTION,
             ),
             Tracer(None),
         )
@@ -283,7 +293,7 @@ def test_gemini_embedder_needs_key_and_is_refused_in_production() -> None:
             _settings(
                 embedding_provider="gemini",
                 gemini_api_key=SecretStr("k"),
-                environment="production",
+                **PRODUCTION,
             ),
             Tracer(None),
         )

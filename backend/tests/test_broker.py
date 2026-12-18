@@ -74,6 +74,10 @@ def test_topology_names() -> None:
         "application.score.retry.50ms",
         "application.score.retry.100ms",
         "application.score.dlq",
+        "approval.resume",
+        "approval.resume.retry.50ms",
+        "approval.resume.retry.100ms",
+        "approval.resume.dlq",
     ]
 
 

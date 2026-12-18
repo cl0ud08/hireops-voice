@@ -299,3 +299,95 @@ One entry per non-trivial choice. Rewrite in your own words over time: these are
   (`gemini-3.5-flash-lite` -> `gemini-3`); tested now.
 - **Trade-off:** fixtures pin one model's answers; a prompt change requires a live re-record
   (free tier, ~2 minutes for 30 pairs).
+
+### 2026-12-16: Phase 3 — recruiter-triggered shortlist; the graph split at the shortlist
+- **Decision:** `POST /jobs/{job_id}/shortlist?k=5` posts the job's top-k scored applications
+  to Slack in one message. Scoring stays in the `application.score` worker without a
+  checkpointer; the shortlist starts one checkpointed `screening_pipeline` thread per
+  application (thread id = application id): `load_context → create_approval → await_approval
+  (interrupt) → record_decision`. SPEC §4's graph is amended to show the split.
+- **Why:** a shortlist is a ranking across a job's applications, which no single application's
+  graph can know when its own scoring ends. Pausing every application right after `aggregate`
+  would post candidates one by one as they finish scoring, not the top 5 that precision@5 measures.
+- **Alternatives:** an interrupt after `aggregate` for every application above a score threshold
+  (SPEC §4 as first written); posting automatically when a job's batch finishes (no reliable
+  "batch finished" signal).
+- **Trade-off:** a recruiter must ask for the shortlist. Re-calling is idempotent (a failed post
+  is re-sent; a larger k extends it); decided applications keep their place in the top k.
+
+### 2026-12-16: Phase 3 — who may approve, and what a click must prove
+- **Decision:** only Slack members in `SLACK_APPROVER_USER_IDS` can decide; anyone else gets a
+  private "not allowed" note and nothing changes. `decided_by` = `slack:<member id>` until Phase 4.
+  A click counts only if its approval was posted in that very message and channel and is still
+  pending, checked under a row lock (`ck_approvals_decision_complete` and a partial unique index
+  back this in the schema). The decision and its `approval.decided` audit entry commit together.
+- **Why:** logins arrive in Phase 4, and anyone in the channel can see the buttons; SPEC §2 needs
+  explicit *recruiter* approval. The row lock makes double clicks and racing recruiters have one
+  winner.
+- **Alternatives:** trust channel membership (any member approves); wait for Phase 4 auth.
+- **Trade-off:** the approver list lives in config and needs a restart to change.
+
+### 2026-12-16: Phase 3 — Slack callback via Bolt; the database, not Slack, holds the decision
+- **Decision:** `POST /slack/events` is Bolt's `AsyncSlackRequestHandler`. Bolt verifies every
+  request (HMAC-SHA256 of `v0:{timestamp}:{body}`, constant-time compare, 5-minute window) before
+  any listener runs. `process_before_response=True`: Slack's 200 is sent when the listener ends
+  (database update, one publish, one `chat.update` capped at 2 s, well inside Slack's 3 s). The
+  listener records the decision, queues `approval.resume` and re-renders the message. The worker
+  and the graph read the decision from the approvals table; the resume value only names which
+  approval, and a resume for any other approval is refused.
+- **Why:** Bolt's verification is maintained by Slack; deciding in the database first means a
+  crash after the click loses nothing. Tests sign requests with the real algorithm, and turning
+  verification off makes the four signature tests fail.
+- **Alternatives:** our own signature check (more code to get exactly right); resuming the graph
+  inside the request (slow work in Slack's 3 s window, lost if the API dies mid-resume); Socket
+  Mode (no tunnel, but no signing secret, which SPEC §4 requires).
+- **Trade-off:** the message update depends on Slack being reachable; if it fails, the decision
+  stands and only the message is stale.
+
+### 2026-12-16: Phase 3 — resuming through RabbitMQ, with a startup catch-up instead of an outbox
+- **Decision:** an `approval.resume` worker (shared consumer: retries, DLQ) resumes the thread.
+  Before consuming, it resumes every decided approval whose application still waits. Resuming is
+  idempotent (a thread not waiting on that approval is left alone), so a duplicate message is
+  harmless: the live run showed a rejection made while the worker was down applied by the
+  catch-up, and then the queued message for it ignored (`resumed=False`).
+- **Why:** it covers every gap between "decided" and "applied" (API crash between commit and
+  publish, worker down, dead-lettered message) with a few lines; Phase 7's `place_call` will need
+  a worker anyway.
+- **Alternatives:** a transactional outbox table (stronger, more machinery); resuming inline in
+  the API.
+- **Trade-off:** a decision whose message was lost waits until the next worker start.
+
+### 2026-12-16: Phase 3 — the LangGraph checkpointer
+- **Decision:** `AsyncPostgresSaver` on its own small psycopg pool (the docs' required settings:
+  autocommit, dict rows, no prepared statements) on the same database; `durability="sync"` (each
+  checkpoint is written before the next step); strict deserialization (state holds only ids and
+  strings). Migration 0004 applies the library's own migration list exactly as `setup()` does,
+  its `CREATE INDEX CONCURRENTLY` statements in an autocommit block, and its downgrade drops the
+  four tables; startup refuses a database older than the installed library. The checkpointer opens
+  on first use, so the API starts (and `/health` reports) while Postgres is down.
+- **Why:** all schema changes stay in tested Alembic migrations (CLAUDE.md), and a library
+  upgrade that adds a checkpoint migration fails loudly instead of half-working.
+- **Alternatives:** calling `setup()` at every startup (schema outside Alembic, not covered by
+  the downgrade test); `MemorySaver` (loses waiting runs on restart: swapping it in makes the
+  restart test fail).
+- **Trade-off:** upgrading langgraph-checkpoint-postgres may need a new Alembic migration that
+  calls `apply_checkpoint_migrations()` again. `await_approval` must keep exactly one `interrupt()`:
+  resumes are matched by position, so changing it while threads wait would break them.
+
+### 2026-12-16: Phase 3 — restart survival tested with real processes
+- **Decision:** `backend/tests/test_approval_restart.py` starts the API (uvicorn) and the worker as
+  separate processes against the test database, an isolated RabbitMQ topology and a fake Slack
+  server, SIGKILLs them while three runs wait, starts fresh processes and sends signed clicks. A
+  second test clicks while the worker is down and starts it afterwards. Done by hand on
+  2026-12-16 with a real Slack workspace and ngrok as well (3 decisions, 3 applied, no duplicates).
+- **Why:** SPEC's acceptance criterion is about a process dying; an in-process test only reopens
+  connections. SIGKILL skips every shutdown hook, like a crash.
+- **Trade-off:** about 20 s of test time, and the tests depend on free local ports.
+
+### 2026-12-16: Phase 3 — aiohttp changes how the Gemini SDK fails
+- **Decision:** `classify_sdk_error` treats aiohttp connection errors and timeouts as transient.
+- **Why:** slack-bolt's async client needs aiohttp, and google-genai switches its async requests
+  to aiohttp whenever it is installed; its connection errors were being classified as permanent
+  (found by an existing test, `test_unmocked_gemini_request_cannot_reach_google`).
+- **Alternatives:** forcing google-genai back to httpx (relies on an SDK detail that may change).
+- **Trade-off:** none known; the list matches the one google-genai itself retries.

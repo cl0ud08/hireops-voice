@@ -1,7 +1,7 @@
 """RabbitMQ topology and publishing for background jobs (RabbitMQ is for background jobs only).
 
 Topology (all durable quorum queues, on one direct exchange), the same for every job queue
-(`resume.parse`, `application.score`):
+(`resume.parse`, `application.score`, `approval.resume`):
 
     exchange `hireops`
       <job>                    -> queue <job>                (a worker consumes this; rejected or
@@ -31,7 +31,8 @@ from hireops.core.config import Settings
 
 RESUME_PARSE = "resume.parse"
 APPLICATION_SCORE = "application.score"
-JOBS = (RESUME_PARSE, APPLICATION_SCORE)
+APPROVAL_RESUME = "approval.resume"
+JOBS = (RESUME_PARSE, APPLICATION_SCORE, APPROVAL_RESUME)
 
 
 def dlq(job: str) -> str:
@@ -40,6 +41,7 @@ def dlq(job: str) -> str:
 
 RESUME_PARSE_DLQ = dlq(RESUME_PARSE)
 APPLICATION_SCORE_DLQ = dlq(APPLICATION_SCORE)
+APPROVAL_RESUME_DLQ = dlq(APPROVAL_RESUME)
 ATTEMPT_HEADER = "x-attempt"
 CONNECT_TIMEOUT_SECONDS = 5.0
 
@@ -58,6 +60,12 @@ class ResumeParseMessage(JobMessage):
 
 class ApplicationScoreMessage(JobMessage):
     pass
+
+
+class ApprovalResumeMessage(JobMessage):
+    """A recruiter decided `approval_id`: resume the application's screening_pipeline."""
+
+    approval_id: uuid.UUID
 
 
 @dataclass(frozen=True)
@@ -188,6 +196,12 @@ class Broker:
             RESUME_PARSE,
             message,
             message_id=str(message.application_id),
+        )
+
+    async def publish_approval_resume(self, message: ApprovalResumeMessage) -> None:
+        channel = await self._get_channel()
+        await publish(
+            channel, self.topology, APPROVAL_RESUME, message, message_id=str(message.approval_id)
         )
 
     async def close(self) -> None:

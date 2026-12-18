@@ -96,3 +96,65 @@ def test_env_example_selects_gemini_for_development() -> None:
 def test_invalid_phase1_settings_rejected(overrides: dict) -> None:
     with pytest.raises(ValidationError):
         _settings(**overrides)
+
+
+def test_slack_is_optional_outside_production() -> None:
+    settings = _settings()
+
+    assert not settings.slack_configured
+    assert settings.slack_approver_user_ids == []
+    assert settings.slack_api_base_url == "https://slack.com/api/"
+
+
+def test_slack_is_configured_with_token_secret_and_channel() -> None:
+    settings = _settings(
+        slack_bot_token="xoxb-not-real",
+        slack_signing_secret="not-a-real-secret",
+        slack_approvals_channel_id="C0TEST",
+    )
+
+    assert settings.slack_configured
+    assert "xoxb-not-real" not in repr(settings)
+    assert "not-a-real-secret" not in repr(settings)
+
+
+def test_production_refuses_to_start_without_slack() -> None:
+    with pytest.raises(ValidationError) as exc_info:
+        _settings(environment="production", slack_bot_token="xoxb-not-real")
+
+    message = str(exc_info.value)
+    assert "SLACK_SIGNING_SECRET" in message
+    assert "SLACK_APPROVALS_CHANNEL_ID" in message
+    assert "SLACK_APPROVER_USER_IDS" in message
+    assert "SLACK_BOT_TOKEN" not in message
+
+
+def test_production_starts_with_slack_configured() -> None:
+    settings = _settings(
+        environment="production",
+        slack_bot_token="xoxb-not-real",
+        slack_signing_secret="not-a-real-secret",
+        slack_approvals_channel_id="C0TEST",
+        slack_approver_user_ids=["U0TEST"],
+    )
+
+    assert settings.slack_configured
+
+
+def test_approver_ids_parse_from_env_json(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SLACK_APPROVER_USER_IDS", '["U01", "U02"]')
+
+    assert _settings().slack_approver_user_ids == ["U01", "U02"]
+
+
+def test_tests_never_use_real_credentials_from_dotenv(test_settings: Settings) -> None:
+    """Values a developer keeps in .env (provider keys, Slack app) never reach a test."""
+    assert test_settings.anthropic_api_key is None
+    assert test_settings.openai_api_key is None
+    assert test_settings.gemini_api_key is None
+    assert test_settings.langfuse_secret_key is None
+    assert not test_settings.slack_configured
+    assert test_settings.slack_bot_token is None
+    assert test_settings.slack_signing_secret is None
+    assert test_settings.slack_approver_user_ids == []
+    assert test_settings.slack_api_base_url.startswith("http://127.0.0.1:")

@@ -43,11 +43,16 @@ docs/                 SPEC.md, DECISIONS.md, PROMPTS.md, REPORT.md
 Run from the repo root. First time: `cp .env.example .env`.
 - `docker compose -f infra/docker-compose.yml up -d --wait` (Postgres+pgvector, Redis, RabbitMQ; waits for healthy)
 - `uv run --project backend alembic -c backend/alembic.ini upgrade head` (and `downgrade base`)
-- `uv run --project backend pytest backend/tests` (needs the compose services; uses a `<db>_test` database)
+- `uv run --project backend pytest backend/tests` (needs the compose services; uses a `<db>_test` database;
+  `test_approval_restart.py` starts and SIGKILLs real API and worker processes)
 - `uv run --project backend ruff check .` and `uv run --project backend ruff format --check .`
 - `uv run --project backend pre-commit run --all-files` (install hooks once: `... pre-commit install`)
 - `uv run --project backend fastapi dev backend/src/hireops/api/main.py` (`GET /health`,
-  `POST /jobs`, `POST /jobs/{job_id}/applications` with a multipart PDF `file`)
+  `POST /jobs`, `POST /jobs/{job_id}/applications` with a multipart PDF `file`,
+  `POST /jobs/{job_id}/shortlist?k=5` and the Slack callback `POST /slack/events`; Slack setup:
+  `docs/SLACK_SETUP.md`, then `ngrok http 8000`)
+- `uv run --project backend python -m hireops.workers.approval_resume` (the `approval.resume`
+  worker: resumes screening_pipeline threads after a Slack decision; catches up on startup)
 - `uv run --project backend python backend/scripts/generate_synthetic_data.py --out data --seed 42`
   (30 resumes, 5 JDs, 4 bad files and `manifest.json` into git-ignored `data/`; deterministic)
 - `uv run --project backend python -m hireops.workers.resume_parse` (the `resume.parse` worker; needs

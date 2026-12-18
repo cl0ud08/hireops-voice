@@ -1,4 +1,4 @@
-"""ORM models for Phase 1 (SPEC §3): agencies, jobs, candidates, applications, audit_log.
+"""ORM models (SPEC §3): agencies, jobs, candidates, applications, audit_log, approvals.
 
 Every domain table carries `agency_id` (tenant-ready). The MVP runs a single agency,
 seeded by migration 0002 with DEFAULT_AGENCY_ID, until auth arrives in Phase 4.
@@ -40,6 +40,19 @@ class ApplicationStage(StrEnum):
     PARSE_FAILED = "parse_failed"
     SCORED = "scored"
     SCORE_FAILED = "score_failed"
+    AWAITING_CALL_APPROVAL = "awaiting_call_approval"
+    CALL_APPROVED = "call_approved"
+    CALL_REJECTED = "call_rejected"
+
+
+class ApprovalAction(StrEnum):
+    CALL = "call"  # the outbound screening call (SPEC §2 step 5)
+
+
+class ApprovalStatus(StrEnum):
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
 
 
 def _uuid_pk() -> Mapped[uuid.UUID]:
@@ -153,3 +166,48 @@ class AuditLog(Base):
         JSONB, nullable=False, server_default=text("'{}'::jsonb")
     )
     created_at: Mapped[datetime] = _created_at()
+
+
+def _in(column: str, values: type[StrEnum]) -> str:
+    return "{} IN ({})".format(column, ", ".join(f"'{v.value}'" for v in values))
+
+
+class Approval(Base):
+    """A recruiter decision on one external side effect (SPEC §2: no auto-approve).
+
+    At most one pending approval per application and action. Decided rows record who
+    (`slack:<user id>` until Phase 4) and when; the check constraint keeps the two together.
+    """
+
+    __tablename__ = "approvals"
+    __table_args__ = (
+        CheckConstraint(_in("action", ApprovalAction), name="action_valid"),
+        CheckConstraint(_in("status", ApprovalStatus), name="status_valid"),
+        CheckConstraint(
+            "(status = 'pending' AND decided_by IS NULL AND decided_at IS NULL)"
+            " OR (status <> 'pending' AND decided_by IS NOT NULL AND decided_at IS NOT NULL)",
+            name="decision_complete",
+        ),
+        Index(
+            "uq_approvals_one_pending",
+            "application_id",
+            "action",
+            unique=True,
+            postgresql_where=text("status = 'pending'"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    agency_id: Mapped[uuid.UUID] = _agency_fk()
+    application_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("applications.id"), nullable=False, index=True
+    )
+    action: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(
+        Text, nullable=False, server_default=ApprovalStatus.PENDING.value
+    )
+    requested_at: Mapped[datetime] = _created_at()
+    decided_by: Mapped[str | None] = mapped_column(Text)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    slack_channel: Mapped[str | None] = mapped_column(Text)
+    slack_ts: Mapped[str | None] = mapped_column(Text)
