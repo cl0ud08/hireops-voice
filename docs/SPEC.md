@@ -158,7 +158,8 @@ Acceptance criteria:
 **Phase 3 — Slack approval**
 - Table: `approvals`. LangGraph `interrupt()` → Slack Approve/Reject → callback resumes graph
 - ✅ Server killed mid-wait, restarted, approval still resumes correctly
-- **Slice 1 ship:** deployed demo, README with eval table, on resume
+- **Slice 1 ship:** README with eval table, on resume. The deployed demo moved to Phase 9
+  (amended 2026-12-18: Slice 1 ships as a public repo with local Docker Compose; AWS deploy stays in Phase 9)
 
 ### Slice 2 — Platform (target: weeks 4–5)
 **Phase 4 — Auth & roles**

@@ -391,3 +391,24 @@ One entry per non-trivial choice. Rewrite in your own words over time: these are
   (found by an existing test, `test_unmocked_gemini_request_cannot_reach_google`).
 - **Alternatives:** forcing google-genai back to httpx (relies on an SDK detail that may change).
 - **Trade-off:** none known; the list matches the one google-genai itself retries.
+
+### 2026-12-18: Slice 1 ship — README claims, MIT license, pre-public secret scan
+- **Decision:** the README states only measured numbers from `evals/results/`, and shows the
+  results the LLM doesn't win: precision@5 ties the keyword baseline (0.36 vs 0.36), and the
+  baseline has the higher Spearman on DevOps and Customer success. Features not built yet are
+  marked as planned (dashed in the diagram). MIT license. The Slice 1 deployed demo moved to Phase 9
+  (SPEC amended).
+- **Secret scan before going public:** gitleaks 8.30.1 (Docker) over all branches, plus a grep of
+  every patch for provider key patterns and secret assignments. No real secrets were found; `.env` and
+  `data/` were never committed; only test placeholders (`xoxb-test-not-real`, …) and made-up Slack IDs.
+  The 18 gitleaks hits were the `"key"` field of recorded scoring fixtures (a SHA-256 prefix of the
+  request). `.gitleaks.toml` allowlists only that line, and only in `evals/fixtures/scoring/<24 hex>.json`
+  (path AND line regex). Checked with planted fakes: the same line elsewhere and other secrets in a
+  fixture are still reported. The commit author email stays as is (no history rewrite).
+- **Why:** an honest README holds up better with a technical reader than a cherry-picked one. A
+  narrow allowlist keeps gitleaks clean for anyone scanning the public repo without hiding real leaks.
+- **Alternatives:** dropping the "key" field from fixtures (changes the fixture format and replay
+  tests); allowlisting the whole fixtures folder (would hide a real key pasted there); deploying now
+  (Phase 9 already owns AWS).
+- **Trade-off:** the allowlist must change if the fixture key format changes. Precision@5 can't
+  separate the scorers until the eval set grows toward 100 pairs.

@@ -51,6 +51,8 @@ Run from the repo root. First time: `cp .env.example .env`.
   `POST /jobs`, `POST /jobs/{job_id}/applications` with a multipart PDF `file`,
   `POST /jobs/{job_id}/shortlist?k=5` and the Slack callback `POST /slack/events`; Slack setup:
   `docs/SLACK_SETUP.md`, then `ngrok http 8000`)
+- `uv run --project backend python -m hireops.workers.application_score` (the `application.score`
+  worker: scores each parsed application; the `resume.parse` worker queues them)
 - `uv run --project backend python -m hireops.workers.approval_resume` (the `approval.resume`
   worker: resumes screening_pipeline threads after a Slack decision; catches up on startup)
 - `uv run --project backend python backend/scripts/generate_synthetic_data.py --out data --seed 42`
@@ -67,6 +69,9 @@ Run from the repo root. First time: `cp .env.example .env`.
 - `uv run --project backend python -m evals.run --suite scoring` (live Gemini free-tier eval of the
   labeled pairs; `--record` saves fixtures; `--replay` prints the report from fixtures; writes
   `evals/results/<date>-scoring-<model>.md/.json`; progress in `data/eval_scoring_state.json`)
+
+- `docker run --rm -v "$PWD":/repo:ro zricethezav/gitleaks:latest git /repo --log-opts="--all"`
+  (secret scan of all history; `.gitleaks.toml` allowlists only fixture cache keys; expect no leaks)
 
 ### Planned (do not assume these work until moved to Implemented)
 - `cd web && npm run dev`
