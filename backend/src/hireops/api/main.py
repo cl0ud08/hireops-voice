@@ -16,6 +16,7 @@ from hireops.api.jobs import router as jobs_router
 from hireops.api.shortlist import router as shortlist_router
 from hireops.api.slack import create_bolt_app
 from hireops.api.slack import router as slack_router
+from hireops.api.users import router as users_router
 from hireops.core.config import Settings, get_settings
 from hireops.db.session import create_engine, create_sessionmaker
 from hireops.integrations.slack import create_client as create_slack_client
@@ -65,6 +66,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(applications_router)
     app.include_router(shortlist_router)
     app.include_router(slack_router)
+    app.include_router(users_router)
     return app
 
 

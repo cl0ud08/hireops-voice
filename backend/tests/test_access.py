@@ -27,6 +27,7 @@ PUBLIC = {
 DOCS = {"/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"}
 
 JOB = "00000000-0000-4000-8000-0000000000aa"
+USER = "00000000-0000-4000-8000-0000000000bb"
 # Every protected route, with a request that would succeed for an allowed user.
 PROTECTED = {
     ("GET", "/auth/me"): {},
@@ -36,7 +37,13 @@ PROTECTED = {
         "files": {"file": ("r.pdf", b"%PDF-1.4 tiny", "application/pdf")}
     },
     ("POST", "/jobs/{job_id}/shortlist"): {},
+    ("POST", "/users"): {
+        "json": {"email": "new@example.com", "password": "a-long-password", "role": "recruiter"}
+    },
+    ("GET", "/users"): {},
+    ("PATCH", "/users/{user_id}"): {"json": {"is_active": False}},
 }
+ADMIN_ONLY = [("POST", "/users"), ("GET", "/users"), ("PATCH", "/users/{user_id}")]
 
 
 @pytest.fixture
@@ -76,12 +83,13 @@ def test_every_route_is_public_or_protected() -> None:
 
 def _send(api: Api, route: tuple[str, str]):  # noqa: ANN202
     method, path = route
-    return api.client.request(method, path.format(job_id=JOB), **PROTECTED[route])
+    return api.client.request(method, path.format(job_id=JOB, user_id=USER), **PROTECTED[route])
 
 
-def _counts(api: Api) -> tuple[int, int, int]:
+def _counts(api: Api) -> tuple[int, int, int, int]:
     return (
         api.db.fetchval("SELECT count(*) FROM jobs"),
+        api.db.fetchval("SELECT count(*) FROM users WHERE email = 'new@example.com'"),
         api.db.fetchval("SELECT count(*) FROM applications"),
         api.db.fetchval("SELECT count(*) FROM audit_log WHERE action NOT LIKE 'auth.%'"),
     )
@@ -125,7 +133,7 @@ def test_no_session_is_401(api: Api, route: tuple[str, str]) -> None:
 
     assert response.status_code == 401
     assert response.json() == {"detail": "Not authenticated"}
-    assert _counts(api) == (0, 0, 0)
+    assert _counts(api) == (0, 0, 0, 0)
 
 
 @pytest.mark.parametrize("case", BAD_SESSIONS)
@@ -138,7 +146,7 @@ def test_bad_session_is_401(api: Api, route: tuple[str, str], case: str) -> None
     response = _send(api, route)
 
     assert response.status_code == 401
-    assert _counts(api) == (0, 0, 0)
+    assert _counts(api) == (0, 0, 0, 0)
 
 
 @pytest.mark.parametrize(
@@ -151,7 +159,7 @@ def test_missing_csrf_header_is_403(api: Api, route: tuple[str, str]) -> None:
     response = _send(api, route)
 
     assert response.status_code == 403
-    assert _counts(api) == (0, 0, 0)
+    assert _counts(api) == (0, 0, 0, 0)
 
 
 def test_unauthenticated_upload_stores_no_file(api: Api) -> None:
@@ -176,3 +184,28 @@ def test_recruiter_routes_allow_recruiters_and_admins(api: Api, role: str) -> No
     assert upload.status_code == 415  # past auth: rejected for the file itself
     shortlist = api.client.post(f"/jobs/{job}/shortlist")
     assert shortlist.status_code == 503  # past auth: Slack is not configured in this app
+
+
+@pytest.mark.parametrize("route", ADMIN_ONLY, ids=lambda r: f"{r[0]} {r[1]}")
+def test_recruiter_on_admin_routes_is_403(api: Api, route: tuple[str, str]) -> None:
+    api.login_as("recruiter")
+    target = create_user(api.db, "target@example.com")
+
+    method, path = route
+    response = api.client.request(method, path.format(user_id=target), **PROTECTED[route])
+
+    assert response.status_code == 403
+    assert response.json() == {"detail": "Not allowed for your role"}
+    assert _counts(api) == (0, 0, 0, 0)
+    assert api.db.fetchval("SELECT is_active FROM users WHERE id = $1::uuid", target) is True
+
+
+@pytest.mark.parametrize("route", ADMIN_ONLY, ids=lambda r: f"{r[0]} {r[1]}")
+def test_admin_on_admin_routes_is_allowed(api: Api, route: tuple[str, str]) -> None:
+    api.login_as("admin")
+    target = create_user(api.db, "target@example.com")
+
+    method, path = route
+    response = api.client.request(method, path.format(user_id=target), **PROTECTED[route])
+
+    assert response.status_code in (200, 201)
