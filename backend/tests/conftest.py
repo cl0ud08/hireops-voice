@@ -25,6 +25,9 @@ from sqlalchemy.engine import URL, make_url
 from hireops.core.config import Settings, get_settings
 from hireops.workers.broker import RESUME_PARSE, Topology, declare
 
+# Signs test sessions; never the developer's JWT_SECRET from .env.
+TEST_JWT_SECRET = "test-jwt-secret-not-real-0123456789abcdef"
+
 _SAFE_DB_NAME = re.compile(r"^[A-Za-z0-9_]+_test$")
 ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
 
@@ -91,6 +94,9 @@ def test_settings(tmp_path_factory: pytest.TempPathFactory) -> Settings:
             "slack_approvals_channel_id": None,
             "slack_approver_user_ids": [],
             "slack_api_base_url": "http://127.0.0.1:9/api/",
+            # A fixed test signing secret, never the developer's JWT_SECRET.
+            "jwt_secret": SecretStr(TEST_JWT_SECRET),
+            "auth_cookie_secure": False,  # the test client talks plain http
         }
     )
 
