@@ -1,0 +1,18 @@
+# gitleaks config: the default rules, plus one narrowly scoped allowlist.
+#
+# Recorded LLM fixtures in evals/fixtures/scoring/ start with a "key" field: the first 24 hex
+# characters of a SHA-256 of the request (backend/src/hireops/core/llm.py), also used as the file
+# name. gitleaks' generic-api-key rule flags it. The allowlist below matches only when BOTH hold:
+# the file is a fixture named <24 hex>.json in that folder, AND the whole line is that "key" field.
+# Any other line in those files, and every other file, is still scanned.
+title = "hireops gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fixture cache keys (SHA-256 prefixes) in recorded scoring fixtures"
+condition = "AND"
+regexTarget = "line"
+paths = ['''^evals/fixtures/scoring/[0-9a-f]{24}\.json$''']
+regexes = ['''^\s*"key": "[0-9a-f]{24}",?\s*$''']
