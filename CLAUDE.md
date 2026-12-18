@@ -40,17 +40,28 @@ docs/                 SPEC.md, DECISIONS.md, PROMPTS.md, REPORT.md
 
 ## Commands
 ### Implemented
-Run from the repo root. First time: `cp .env.example .env`.
+Run from the repo root. First time: `cp .env.example .env`, then set `JWT_SECRET` (at least 32
+characters: `python -c "import secrets; print(secrets.token_urlsafe(48))"`) and keep
+`AUTH_COOKIE_SECURE=false` for http://localhost; the API refuses to start without `JWT_SECRET`.
 - `docker compose -f infra/docker-compose.yml up -d --wait` (Postgres+pgvector, Redis, RabbitMQ; waits for healthy)
 - `uv run --project backend alembic -c backend/alembic.ini upgrade head` (and `downgrade base`)
-- `uv run --project backend pytest backend/tests` (needs the compose services; uses a `<db>_test` database;
-  `test_approval_restart.py` starts and SIGKILLs real API and worker processes)
+- `uv run --project backend pytest backend/tests` (needs the compose services; uses a `<db>_test` database
+  and Redis database 15, flushed per API test; `test_approval_restart.py` starts and SIGKILLs real API
+  and worker processes)
 - `uv run --project backend ruff check .` and `uv run --project backend ruff format --check .`
 - `uv run --project backend pre-commit run --all-files` (install hooks once: `... pre-commit install`)
-- `uv run --project backend fastapi dev backend/src/hireops/api/main.py` (`GET /health`,
-  `POST /jobs`, `POST /jobs/{job_id}/applications` with a multipart PDF `file`,
-  `POST /jobs/{job_id}/shortlist?k=5` and the Slack callback `POST /slack/events`; Slack setup:
-  `docs/SLACK_SETUP.md`, then `ngrok http 8000`)
+- `uv run --project backend fastapi dev backend/src/hireops/api/main.py` (public: `GET /health`,
+  `POST /auth/login`, the Slack callback `POST /slack/events`. Recruiter or admin session:
+  `GET /auth/me`, `POST /auth/logout`, `POST /jobs`, `POST /jobs/{job_id}/applications` with a
+  multipart PDF `file`, `POST /jobs/{job_id}/shortlist?k=5`. Admin only: `POST /users`,
+  `GET /users`, `PATCH /users/{user_id}`. Slack setup: `docs/SLACK_SETUP.md`, then `ngrok http 8000`)
+- Login flow (Phase 4): `POST /auth/login` with `{"email", "password"}` sets the httpOnly
+  `hireops_session` cookie (8 hours) and the readable `hireops_csrf` cookie; every POST/PATCH/DELETE
+  must send the `hireops_csrf` value in `X-CSRF-Token`. 5 failed logins per email in 15 minutes give
+  429. curl example with a cookie jar in `docs/SLACK_SETUP.md` (section 6)
+- `uv run --project backend python -m hireops.cli.users create --email <email> --role admin
+  [--slack-user-id U…]` (creates a user, e.g. the first admin; password at a hidden prompt, twice;
+  a linked Slack member id makes the user a Slack approver)
 - `uv run --project backend python -m hireops.workers.application_score` (the `application.score`
   worker: scores each parsed application; the `resume.parse` worker queues them)
 - `uv run --project backend python -m hireops.workers.approval_resume` (the `approval.resume`
@@ -59,8 +70,9 @@ Run from the repo root. First time: `cp .env.example .env`.
   (30 resumes, 5 JDs, 4 bad files and `manifest.json` into git-ignored `data/`; deterministic)
 - `uv run --project backend python -m hireops.workers.resume_parse` (the `resume.parse` worker; needs
   the provider keys in `.env`: `GEMINI_API_KEY` in development; stops cleanly on Ctrl-C/SIGTERM)
-- `uv run --project backend python backend/scripts/run_parse_batch.py --first 1 --last 30` (uploads
-  generated resumes to the running API and waits for the worker; state in `data/parse_batch.json`)
+- `uv run --project backend python backend/scripts/run_parse_batch.py --email <recruiter> --first 1 --last 30`
+  (logs in, password from `HIREOPS_PASSWORD` or a hidden prompt; uploads generated resumes to the
+  running API and waits for the worker; state in `data/parse_batch.json`)
 - `uv run --project backend python backend/scripts/parse_accuracy_report.py --worker-log worker.log`
   (Markdown report: outcomes, cost, latency, per-field accuracy vs manifest, hallucination check)
 - `uv run --project backend pytest -c backend/pyproject.toml evals/tests` (deterministic evals:
@@ -69,7 +81,6 @@ Run from the repo root. First time: `cp .env.example .env`.
 - `uv run --project backend python -m evals.run --suite scoring` (live Gemini free-tier eval of the
   labeled pairs; `--record` saves fixtures; `--replay` prints the report from fixtures; writes
   `evals/results/<date>-scoring-<model>.md/.json`; progress in `data/eval_scoring_state.json`)
-
 - `docker run --rm -v "$PWD":/repo:ro zricethezav/gitleaks:latest git /repo --log-opts="--all"`
   (secret scan of all history; `.gitleaks.toml` allowlists only fixture cache keys; expect no leaks)
 

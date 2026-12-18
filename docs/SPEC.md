@@ -39,7 +39,10 @@ Tenant-ready: domain tables carry `agency_id`. The MVP runs a single agency; mul
 subscriptions and billing are out of scope.
 
 - `agencies` (id, name, created_at)
-- `users` (id, agency_id, email, password_hash, role, is_active, created_at)
+- `users` (id, agency_id, email, password_hash, role, is_active, slack_user_id, created_at)
+  - `email` stored lowercased and unique; `role` is `admin` | `recruiter` (check constraint)
+  - `slack_user_id` (amended 2026-12-18): the user's Slack member id, unique when set; only active
+    users with a linked id can decide approvals in Slack
 - `jobs` (id, agency_id, title, jd_text, must_haves jsonb, nice_to_haves jsonb, screening_questions jsonb, requirements jsonb, requirements_model, created_by, created_at)
   - `requirements` is the scoring agent's requirement list (must/nice), extracted once per job and reused for every application, so all candidates for a job are scored against the same list
 - `candidates` (id, agency_id, name, email, phone, resume_url, resume_text, profile jsonb, embedding vector(1536), embedding_model, created_at)
@@ -54,7 +57,8 @@ subscriptions and billing are out of scope.
     `ats_write`, `booking`, `message`), status `pending` | `approved` | `rejected`
   - at most one pending approval per (application, action) (partial unique index); `decided_by` and
     `decided_at` are both set exactly when the status is not `pending`
-  - `decided_by` is `slack:<Slack member id>` until Phase 4 links Slack users to accounts
+  - `decided_by` is `user:<user id>` (amended 2026-12-18; decisions made before Phase 4 keep
+    `slack:<Slack member id>`); the audit entry also records the Slack member id
   - `slack_channel` + `slack_ts` identify the message the approval was posted in (amended 2026-12-16)
 - LangGraph checkpoint tables (`checkpoints`, `checkpoint_blobs`, `checkpoint_writes`,
   `checkpoint_migrations`), owned by `langgraph-checkpoint-postgres` and created by the Phase 3 migration
@@ -94,7 +98,8 @@ vectors (the `embedding_model` column records which model produced each).
 - **API (FastAPI):** auth, jobs, application upload, shortlist (`POST /jobs/{job_id}/shortlist?k=5`,
   recruiter-triggered: posts the job's top-k scored candidates to Slack), approvals (Slack callback
   `POST /slack/events`), call webhooks, metrics. Slack requests verified with the signing secret; only
-  Slack members listed in `SLACK_APPROVER_USER_IDS` can decide.
+  Slack members linked to an active user (`users.slack_user_id`) can decide (amended 2026-12-18,
+  replacing the `SLACK_APPROVER_USER_IDS` list).
 - **Workers (RabbitMQ):** `resume.parse`, `application.score`, `approval.resume`, `call.postprocess`.
   Retries + dead-letter queue.
 - **Agent (LangGraph), graph `screening_pipeline`** (amended 2026-12-16):
@@ -113,7 +118,18 @@ vectors (the `embedding_model` column records which model produced each).
 - **Voice bot (Pipecat):** WebRTC transport in dev, Exotel for phone → VAD → STT → LLM → TTS.
   Per-turn latency logged. Consent prompt before any recording. Hinglish mode via config.
 - **Auth & authorization:** one agency, multiple recruiter accounts with roles. Dashboard, approval
-  and API endpoints are protected. Important actions written to `audit_log`.
+  and API endpoints are protected. Important actions written to `audit_log`. (Phase 4, decided
+  2026-12-18:)
+  - Session: a FastAPI-issued JWT (HS256, 8 hours, no refresh) in an httpOnly, SameSite=Lax cookie;
+    CSRF double-submit (`hireops_csrf` cookie echoed in `X-CSRF-Token`) on POST/PATCH/DELETE.
+    Logout deny-lists the token's id in Redis until it expires.
+  - Roles: `recruiter` (jobs, uploads, shortlists, Slack approvals once linked) and `admin`
+    (everything a recruiter can do, plus user management).
+  - Login rate limit (amended 2026-12-18): 5 failed logins per email within 15 minutes → 429,
+    counted atomically in Redis.
+  - User management (amended 2026-12-18): a CLI creates the first admin (password at a hidden
+    prompt); admins use `POST /users`, `GET /users`, `PATCH /users/{id}` (role, is_active,
+    slack_user_id). The last active admin can't be demoted or deactivated.
 - **Web (Next.js):** login, pipeline board, candidate page, metrics page.
 
 ### Compliance (review required before deployment)
@@ -163,7 +179,8 @@ Acceptance criteria:
 
 ### Slice 2 — Platform (target: weeks 4–5)
 **Phase 4 — Auth & roles**
-- Table: `users`. Login, protected endpoints, role checks, audit entries for approvals and writes
+- Table: `users`. Login, protected endpoints, role checks, audit entries for approvals and writes;
+  Slack approvers are linked users; login rate limit; user management (CLI + admin endpoints)
 - ✅ Unauthenticated and wrong-role requests rejected (tested)
 
 **Phase 5 — MCP ATS server**
@@ -191,7 +208,8 @@ Acceptance criteria:
 - Compliance review checklist completed
 
 ## 6. Open decisions (must be resolved before the named phase)
-- **Before Phase 4:** auth method (proposed: FastAPI-issued JWT in httpOnly cookie) and role set (proposed: `admin`, `recruiter`)
+- ~~**Before Phase 4:** auth method and role set~~ **Resolved 2026-12-18:** FastAPI-issued JWT in an
+  httpOnly cookie; roles `admin` and `recruiter` (details in §4, Auth & authorization).
 - **Before Phase 7b:** confirm Pipecat's current Exotel support in official docs; if absent, decide on a custom serializer or temporary Twilio use
 - ~~**Before Phase 2:** confirm definition of "deterministic eval"~~ **Resolved 2026-12-15:** non-LLM
   checks (evidence quotes exist verbatim in `resume_text`, schema validity, score ranges) plus recorded
