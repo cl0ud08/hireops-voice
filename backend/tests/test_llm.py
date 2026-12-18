@@ -154,7 +154,6 @@ PRODUCTION: dict[str, Any] = {
     "slack_bot_token": "xoxb-not-real",
     "slack_signing_secret": "not-a-real-secret",
     "slack_approvals_channel_id": "C0TEST",
-    "slack_approver_user_ids": ["U0TEST"],
     "jwt_secret": "x" * 32,
 }
 

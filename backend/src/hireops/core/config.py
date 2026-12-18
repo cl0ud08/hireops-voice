@@ -73,8 +73,7 @@ class Settings(BaseSettings):
     slack_bot_token: SecretStr | None = None  # xoxb-...
     slack_signing_secret: SecretStr | None = None
     slack_approvals_channel_id: str | None = None  # C0123456789
-    # Slack member ids allowed to approve or reject (JSON list). Empty: nobody can approve.
-    slack_approver_user_ids: list[str] = Field(default_factory=list)
+    # Who may approve: active users whose Slack member id is linked (users.slack_user_id).
     # Slack Web API base URL; tests point it at a local fake Slack server.
     slack_api_base_url: str = "https://slack.com/api/"
 
@@ -108,7 +107,6 @@ class Settings(BaseSettings):
                     "slack_bot_token",
                     "slack_signing_secret",
                     "slack_approvals_channel_id",
-                    "slack_approver_user_ids",
                     "jwt_secret",
                 )
                 if not getattr(self, name)

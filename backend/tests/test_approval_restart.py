@@ -143,7 +143,7 @@ class Stack:
 
     def login(self, db: Db) -> dict[str, str]:
         """Create a recruiter, log in over HTTP; returns the cookie and CSRF headers to send."""
-        create_user(db, "restart-recruiter@example.com")
+        create_user(db, "restart-recruiter@example.com", slack_user_id=SLACK_APPROVER)
         body = json.dumps({"email": "restart-recruiter@example.com", "password": TEST_PASSWORD})
         request = urllib.request.Request(
             f"{self.url}/auth/login",
@@ -186,7 +186,6 @@ def stack(rabbit: Rabbit, db: Db, fake_slack, tmp_path: Path) -> Iterator[Stack]
         "SLACK_BOT_TOKEN": "xoxb-test-not-real",
         "SLACK_SIGNING_SECRET": SLACK_SIGNING_SECRET,
         "SLACK_APPROVALS_CHANNEL_ID": SLACK_CHANNEL,
-        "SLACK_APPROVER_USER_IDS": json.dumps([SLACK_APPROVER]),
         "SLACK_API_BASE_URL": fake_slack.base_url,
         "JWT_SECRET": TEST_JWT_SECRET,
         "AUTH_COOKIE_SECURE": "false",

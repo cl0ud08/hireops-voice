@@ -98,7 +98,6 @@ def test_settings(tmp_path_factory: pytest.TempPathFactory) -> Settings:
             "slack_bot_token": None,
             "slack_signing_secret": None,
             "slack_approvals_channel_id": None,
-            "slack_approver_user_ids": [],
             "slack_api_base_url": "http://127.0.0.1:9/api/",
             # A fixed test signing secret, never the developer's JWT_SECRET.
             "jwt_secret": SecretStr(TEST_JWT_SECRET),
@@ -387,7 +386,6 @@ def slack_settings(settings: Settings, fake_slack_base_url: str) -> Settings:
             "slack_bot_token": SecretStr("xoxb-test-not-real"),
             "slack_signing_secret": SecretStr(SLACK_SIGNING_SECRET),
             "slack_approvals_channel_id": SLACK_CHANNEL,
-            "slack_approver_user_ids": [SLACK_APPROVER],
             "slack_api_base_url": fake_slack_base_url,
         }
     )
@@ -408,5 +406,8 @@ def slack_api(rabbit: Rabbit, db: Db, tmp_path: Path, fake_slack) -> Iterator[Ap
     with TestClient(create_app(settings)) as client:
         api = Api(client, settings, rabbit, db)
         api.slack = fake_slack
-        api.user_id = api.login_as("recruiter", email=FIXTURE_RECRUITER)
+        # The logged-in recruiter is also the linked Slack approver.
+        api.user_id = api.login_as(
+            "recruiter", email=FIXTURE_RECRUITER, slack_user_id=SLACK_APPROVER
+        )
         yield api

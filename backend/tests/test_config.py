@@ -103,7 +103,6 @@ def test_slack_is_optional_outside_production() -> None:
     settings = _settings()
 
     assert not settings.slack_configured
-    assert settings.slack_approver_user_ids == []
     assert settings.slack_api_base_url == "https://slack.com/api/"
 
 
@@ -126,7 +125,6 @@ def test_production_refuses_to_start_without_slack() -> None:
     message = str(exc_info.value)
     assert "SLACK_SIGNING_SECRET" in message
     assert "SLACK_APPROVALS_CHANNEL_ID" in message
-    assert "SLACK_APPROVER_USER_IDS" in message
     assert "JWT_SECRET" in message
     assert "SLACK_BOT_TOKEN" not in message
 
@@ -137,17 +135,17 @@ def test_production_starts_with_slack_configured() -> None:
         slack_bot_token="xoxb-not-real",
         slack_signing_secret="not-a-real-secret",
         slack_approvals_channel_id="C0TEST",
-        slack_approver_user_ids=["U0TEST"],
         jwt_secret="x" * 32,
     )
 
     assert settings.slack_configured
 
 
-def test_approver_ids_parse_from_env_json(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SLACK_APPROVER_USER_IDS", '["U01", "U02"]')
+def test_approver_list_setting_is_gone(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Phase 4: linked users approve; a leftover SLACK_APPROVER_USER_IDS is ignored."""
+    monkeypatch.setenv("SLACK_APPROVER_USER_IDS", '["U01"]')
 
-    assert _settings().slack_approver_user_ids == ["U01", "U02"]
+    assert not hasattr(_settings(), "slack_approver_user_ids")
 
 
 def test_tests_never_use_real_credentials_from_dotenv(test_settings: Settings) -> None:
@@ -159,7 +157,6 @@ def test_tests_never_use_real_credentials_from_dotenv(test_settings: Settings) -
     assert not test_settings.slack_configured
     assert test_settings.slack_bot_token is None
     assert test_settings.slack_signing_secret is None
-    assert test_settings.slack_approver_user_ids == []
     assert test_settings.slack_api_base_url.startswith("http://127.0.0.1:")
     assert test_settings.require_jwt_secret() == TEST_JWT_SECRET
 
@@ -197,7 +194,6 @@ def test_production_requires_secure_cookies() -> None:
             slack_bot_token="xoxb-not-real",
             slack_signing_secret="not-a-real-secret",
             slack_approvals_channel_id="C0TEST",
-            slack_approver_user_ids=["U0TEST"],
             jwt_secret="x" * 32,
             auth_cookie_secure=False,
         )
