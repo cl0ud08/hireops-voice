@@ -21,7 +21,14 @@ from pathlib import Path
 import aio_pika
 import pytest
 from approval_helpers import seed_job, seed_scored_application
-from conftest import SLACK_APPROVER, SLACK_CHANNEL, SLACK_SIGNING_SECRET, Db, Rabbit
+from conftest import (
+    SLACK_APPROVER,
+    SLACK_CHANNEL,
+    SLACK_SIGNING_SECRET,
+    TEST_JWT_SECRET,
+    Db,
+    Rabbit,
+)
 from test_slack_callback import click_payload, signed
 
 from hireops.integrations.slack import REJECT_ACTION
@@ -158,6 +165,8 @@ def stack(rabbit: Rabbit, db: Db, fake_slack, tmp_path: Path) -> Iterator[Stack]
         "SLACK_APPROVALS_CHANNEL_ID": SLACK_CHANNEL,
         "SLACK_APPROVER_USER_IDS": json.dumps([SLACK_APPROVER]),
         "SLACK_API_BASE_URL": fake_slack.base_url,
+        "JWT_SECRET": TEST_JWT_SECRET,
+        "AUTH_COOKIE_SECURE": "false",
     }
     logs = tmp_path / "logs"
     logs.mkdir()
