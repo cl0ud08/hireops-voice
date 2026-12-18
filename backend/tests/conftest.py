@@ -34,7 +34,7 @@ ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
 # Tables emptied between tests. `agencies` keeps its migration-seeded row; LangGraph's
 # checkpoint tables are emptied too (their `checkpoint_migrations` versions are kept).
 _DOMAIN_TABLES = (
-    "approvals, applications, candidates, jobs, audit_log,"
+    "approvals, applications, candidates, jobs, audit_log, users,"
     " checkpoints, checkpoint_blobs, checkpoint_writes"
 )
 
