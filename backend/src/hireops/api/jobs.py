@@ -7,7 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from hireops.api.deps import ANONYMOUS_ACTOR, AgencyDep, SessionDep
+from hireops.api.deps import RecruiterDep, SessionDep
 from hireops.db import audit
 from hireops.db.models import Job
 
@@ -40,14 +40,14 @@ class JobOut(BaseModel):
 
 
 @router.post("/jobs", status_code=201, response_model=JobOut)
-async def create_job(body: JobCreate, session: SessionDep, agency_id: AgencyDep) -> Job:
-    job = Job(agency_id=agency_id, created_by=ANONYMOUS_ACTOR, **body.model_dump())
+async def create_job(body: JobCreate, session: SessionDep, user: RecruiterDep) -> Job:
+    job = Job(agency_id=user.agency_id, created_by=user.actor, **body.model_dump())
     session.add(job)
     await session.flush()
     audit.record(
         session,
-        agency_id=agency_id,
-        actor=ANONYMOUS_ACTOR,
+        agency_id=user.agency_id,
+        actor=user.actor,
         action="job.created",
         payload={"job_id": str(job.id)},
     )

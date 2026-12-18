@@ -305,6 +305,7 @@ class Api:
     """A running app (lifespan entered) wired to isolated test infrastructure."""
 
     def __init__(self, client, settings: Settings, rabbit: Rabbit, db: Db) -> None:
+        self.user_id: str | None = None
         self.client = client
         self.settings = settings
         self.rabbit = rabbit
@@ -342,8 +343,12 @@ class Api:
         return response.json()["id"]
 
 
+FIXTURE_RECRUITER = "fixture-recruiter@example.com"
+
+
 @pytest.fixture
-def api(rabbit: Rabbit, db: Db, tmp_path: Path) -> Iterator[Api]:
+def anon_api(rabbit: Rabbit, db: Db, tmp_path: Path) -> Iterator[Api]:
+    """The app with nobody logged in."""
     from fastapi.testclient import TestClient
 
     from hireops.api.main import create_app
@@ -352,6 +357,13 @@ def api(rabbit: Rabbit, db: Db, tmp_path: Path) -> Iterator[Api]:
     flush_test_redis(settings)
     with TestClient(create_app(settings)) as client:
         yield Api(client, settings, rabbit, db)
+
+
+@pytest.fixture
+def api(anon_api: Api) -> Api:
+    """The app with a recruiter logged in (`api.user_id`)."""
+    anon_api.user_id = anon_api.login_as("recruiter", email=FIXTURE_RECRUITER)
+    return anon_api
 
 
 # --- Slack (Phase 3) ---------------------------------------------------------------------------
@@ -396,4 +408,5 @@ def slack_api(rabbit: Rabbit, db: Db, tmp_path: Path, fake_slack) -> Iterator[Ap
     with TestClient(create_app(settings)) as client:
         api = Api(client, settings, rabbit, db)
         api.slack = fake_slack
+        api.user_id = api.login_as("recruiter", email=FIXTURE_RECRUITER)
         yield api

@@ -24,7 +24,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from hireops.agent.pipeline import Pipeline
-from hireops.api.deps import ANONYMOUS_ACTOR, AgencyDep, SessionDep, SettingsDep
+from hireops.api.deps import RecruiterDep, SessionDep, SettingsDep
 from hireops.core.config import Settings
 from hireops.db import audit
 from hireops.db.approvals import shortlist_entries
@@ -68,14 +68,14 @@ async def shortlist(
     request: Request,
     session: SessionDep,
     settings: SettingsDep,
-    agency_id: AgencyDep,
+    user: RecruiterDep,
     k: Annotated[int, Query(ge=1, le=MAX_K)] = 5,
 ) -> ShortlistOut:
     slack = request.app.state.slack
     if slack is None:
         raise HTTPException(503, "Slack is not configured (see docs/SLACK_SETUP.md)")
     job = await session.get(Job, job_id)
-    if job is None or job.agency_id != agency_id:
+    if job is None or job.agency_id != user.agency_id:
         raise HTTPException(404, "job not found")
 
     redis: Redis = request.app.state.redis
@@ -84,7 +84,7 @@ async def shortlist(
         raise HTTPException(409, "a shortlist for this job is already being posted")
     try:
         pipeline = await request.app.state.pipeline.get()
-        return await _shortlist(job, k, pipeline, slack, session, settings)
+        return await _shortlist(job, k, pipeline, slack, session, settings, user.actor)
     finally:
         await lock.release()
 
@@ -96,6 +96,7 @@ async def _shortlist(
     slack: AsyncWebClient,
     session: AsyncSession,
     settings: Settings,
+    actor: str,
 ) -> ShortlistOut:
     ranked = (
         await session.execute(
@@ -132,7 +133,7 @@ async def _shortlist(
         audit.record(
             session,
             agency_id=job.agency_id,
-            actor=ANONYMOUS_ACTOR,
+            actor=actor,
             action="shortlist.posted",
             payload={
                 "job_id": str(job.id),

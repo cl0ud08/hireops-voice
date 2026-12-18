@@ -22,6 +22,12 @@ from hireops.core.security import create_session_token
 EMAIL = "asha@example.com"
 
 
+@pytest.fixture
+def api(anon_api: Api) -> Api:
+    """These tests start logged out."""
+    return anon_api
+
+
 def _set_cookies(response) -> dict[str, SimpleCookie]:  # noqa: ANN001
     cookies = {}
     for header in response.headers.get_list("set-cookie"):

@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from hireops.core.config import Settings
 from hireops.core.security import InvalidTokenError, csrf_matches, decode_session_token
-from hireops.db.models import DEFAULT_AGENCY_ID, User, UserRole
+from hireops.db.models import User, UserRole
 from hireops.workers.broker import Broker
 
 logger = logging.getLogger(__name__)
@@ -49,19 +49,10 @@ def get_redis(request: Request) -> Redis:
     return request.app.state.redis
 
 
-# Pre-auth placeholders, removed once every endpoint is protected (step 5).
-ANONYMOUS_ACTOR = "api:anonymous"
-
-
-def current_agency_id() -> uuid.UUID:
-    return DEFAULT_AGENCY_ID
-
-
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 BrokerDep = Annotated[Broker, Depends(get_broker)]
 RedisDep = Annotated[Redis, Depends(get_redis)]
-AgencyDep = Annotated[uuid.UUID, Depends(current_agency_id)]
 
 
 def denylist_key(jti: str) -> str:

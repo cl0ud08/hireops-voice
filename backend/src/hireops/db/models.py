@@ -1,7 +1,7 @@
 """ORM models (SPEC §3): agencies, users, jobs, candidates, applications, audit_log, approvals.
 
 Every domain table carries `agency_id` (tenant-ready). The MVP runs a single agency,
-seeded by migration 0002 with DEFAULT_AGENCY_ID, until auth arrives in Phase 4.
+seeded by migration 0002 with DEFAULT_AGENCY_ID; every user (Phase 4) belongs to it.
 """
 
 import uuid
@@ -131,7 +131,8 @@ class Job(Base):
     # Requirement list extracted once per job by the scoring agent (None until first scored).
     requirements: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
     requirements_model: Mapped[str | None] = mapped_column(Text)
-    # References users once that table exists (Phase 4); free text until then.
+    # The creating user as an actor string, `user:<uuid>` (same form as audit_log.actor). Kept as
+    # text, not a foreign key: jobs created before Phase 4 hold `api:anonymous`.
     created_by: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = _created_at()
 

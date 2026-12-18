@@ -16,6 +16,7 @@ import time
 import urllib.request
 from collections.abc import Iterator
 from dataclasses import dataclass
+from http.cookies import SimpleCookie
 from pathlib import Path
 
 import aio_pika
@@ -26,8 +27,10 @@ from conftest import (
     SLACK_CHANNEL,
     SLACK_SIGNING_SECRET,
     TEST_JWT_SECRET,
+    TEST_PASSWORD,
     Db,
     Rabbit,
+    create_user,
 )
 from test_slack_callback import click_payload, signed
 
@@ -138,6 +141,26 @@ class Stack:
         except urllib.error.HTTPError as exc:
             return exc.code, {"detail": exc.read().decode()}
 
+    def login(self, db: Db) -> dict[str, str]:
+        """Create a recruiter, log in over HTTP; returns the cookie and CSRF headers to send."""
+        create_user(db, "restart-recruiter@example.com")
+        body = json.dumps({"email": "restart-recruiter@example.com", "password": TEST_PASSWORD})
+        request = urllib.request.Request(
+            f"{self.url}/auth/login",
+            data=body.encode(),
+            headers={"content-type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(request, timeout=10) as response:
+            assert response.status == 200
+            cookies = SimpleCookie()
+            for header in response.headers.get_all("set-cookie"):
+                cookies.load(header)
+        return {
+            "cookie": "; ".join(f"{name}={m.value}" for name, m in cookies.items()),
+            "x-csrf-token": cookies["hireops_csrf"].value,
+        }
+
     def click(self, approval_id: str, message_ts: str, **payload) -> int:  # noqa: ANN003
         body, headers = signed(click_payload(approval_id, message_ts=message_ts, **payload))
         status, _ = self.post("/slack/events", body.encode(), headers)
@@ -197,7 +220,7 @@ def _shortlist_three(db: Db, stack: Stack) -> tuple[list[str], list[str], str]:
     applications = [
         seed_scored_application(db, job, name=f"Candidate {i}", score=90.0 - i) for i in range(3)
     ]
-    status, body = stack.post(f"/jobs/{job}/shortlist?k=3")
+    status, body = stack.post(f"/jobs/{job}/shortlist?k=3", headers=stack.login(db))
     assert status == 200, body
     approvals = [i["approval_id"] for i in body["items"]]
     assert [i["application_id"] for i in body["items"]] == applications
