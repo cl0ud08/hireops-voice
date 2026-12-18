@@ -1,11 +1,14 @@
 """Phase 4 auth API: login, logout, /auth/me, cookies, CSRF, rate limit, deny-list."""
 
+import asyncio
 import json
+import threading
 import time
 import uuid
 from datetime import UTC, datetime, timedelta
 from http.cookies import SimpleCookie
 
+import httpx
 import jwt
 import pytest
 import redis
@@ -14,6 +17,7 @@ from fastapi.testclient import TestClient
 from pwdlib import PasswordHash
 from pwdlib.hashers.argon2 import Argon2Hasher
 
+from hireops.api import auth as auth_module
 from hireops.api.auth import failures_key
 from hireops.api.deps import denylist_key
 from hireops.api.main import create_app
@@ -183,6 +187,46 @@ def test_fifth_failure_locks_the_email_for_15_minutes(api: Api) -> None:
     _redis(api).delete(failures_key(EMAIL))  # the window ends
     api.logout_client()
     assert api.login(EMAIL).status_code == 200
+
+
+def test_concurrent_failed_logins_never_exceed_the_limit(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    create_user(api.db, EMAIL)
+    in_flight = peak = 0
+    lock = threading.Lock()
+    real_verify = auth_module.verify_password
+
+    def slow_verify(password: str, stored: str) -> tuple[bool, str | None]:
+        nonlocal in_flight, peak
+        with lock:
+            in_flight += 1
+            peak = max(peak, in_flight)
+        try:
+            time.sleep(0.2)  # hold the check open so the burst overlaps
+            return real_verify(password, stored)
+        finally:
+            with lock:
+                in_flight -= 1
+
+    monkeypatch.setattr(auth_module, "verify_password", slow_verify)
+    body = {"email": EMAIL, "password": "wrong-password-123"}
+
+    async def burst() -> list[httpx.Response]:
+        app = create_app(api.settings)
+        async with app.router.lifespan_context(app):
+            transport = httpx.ASGITransport(app=app)
+            async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+                return await asyncio.gather(
+                    *(client.post("/auth/login", json=body) for _ in range(20))
+                )
+
+    statuses = sorted(r.status_code for r in asyncio.run(burst()))
+
+    assert peak > 1  # the password checks really ran at the same time
+    assert statuses == [401] * 5 + [429] * 15
+    assert len(_audit(api, "auth.login_failed")) == 5
+    assert api.login(EMAIL).status_code == 429  # still locked, even with the right password
 
 
 def test_successful_login_clears_the_failure_count(api: Api) -> None:

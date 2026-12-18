@@ -5,11 +5,13 @@ from AUTH_COOKIE_SECURE) and the CSRF token (`hireops_csrf`: readable by the pag
 flags otherwise), which clients echo in `X-CSRF-Token` on every state-changing request.
 
 Unknown email, inactive account and wrong password all get the same 401 and the same hash
-work. Failed logins are counted per email in Redis: the 5th failure within 15 minutes locks
-that email out (429 with Retry-After) until the window ends; a successful login clears the
-count. Logout puts the token's `jti` on a Redis deny-list until the token would have expired.
+work. Login attempts are counted per email in Redis, atomically, before the password is
+checked: after 5 failures within 15 minutes (counted from the first) the email gets 429 with
+Retry-After until the window ends; a successful login clears the count. Logout puts the
+token's `jti` on a Redis deny-list until the token would have expired.
 """
 
+import asyncio
 import hashlib
 import logging
 import math
@@ -102,8 +104,14 @@ async def login(
     email = normalize_email(body.email)
     key = failures_key(email)
     try:
-        failures = int(await redis.get(key) or 0)
-        if failures >= MAX_LOGIN_FAILURES:
+        # Atomic: count this attempt first (the window starts at the first one), then compare.
+        # Concurrent attempts each get a distinct count, so at most MAX_LOGIN_FAILURES are
+        # ever checked per window. A successful login deletes the counter.
+        async with redis.pipeline(transaction=True) as pipe:
+            pipe.incr(key)
+            pipe.expire(key, LOGIN_FAILURE_WINDOW_SECONDS, nx=True)
+            attempts, _ = await pipe.execute()
+        if attempts > MAX_LOGIN_FAILURES:
             retry_after = max(await redis.ttl(key), 1)
             raise HTTPException(
                 429, "Too many failed logins; try again later", {"Retry-After": str(retry_after)}
@@ -113,20 +121,14 @@ async def login(
         raise HTTPException(503, "Authentication is temporarily unavailable") from None
 
     user = await session.scalar(select(User).where(User.email == email))
+    # Argon2 is deliberately slow CPU work: run it off the event loop.
     if user is not None and user.is_active:
-        ok, new_hash = verify_password(body.password, user.password_hash)
+        ok, new_hash = await asyncio.to_thread(verify_password, body.password, user.password_hash)
     else:
-        verify_dummy(body.password)
+        await asyncio.to_thread(verify_dummy, body.password)
         ok, new_hash = False, None
 
     if not ok:
-        try:
-            async with redis.pipeline(transaction=True) as pipe:
-                pipe.incr(key)
-                pipe.expire(key, LOGIN_FAILURE_WINDOW_SECONDS, nx=True)
-                await pipe.execute()
-        except RedisError as exc:
-            logger.warning("login failure count not recorded: %s", exc)
         payload: dict[str, str] = {"email_sha256": email_digest(email)}
         if user is not None:
             payload["user_id"] = str(user.id)
