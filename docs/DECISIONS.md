@@ -570,3 +570,34 @@ One entry per non-trivial choice. Rewrite in your own words over time: these are
   directly without approval (an LLM client with their token would too).
 - **Trade-off:** a recruiter using Inspector also needs an approval per write; a refused write
   for a stale stage leaves the approval unused, and a new proposal is needed if the stage moved.
+
+### 2026-12-27: Phase 5 — the MCP server: own process, Streamable HTTP, bearer tokens only (draft)
+- **Decision:** `python -m hireops.mcp_ats` serves `MCPServer("hireops-ats")` over Streamable HTTP
+  at `127.0.0.1:8001/mcp` (uvicorn), separate from the API. No stdio: the SDK enforces no auth
+  there, and every tool refuses to run without a verified caller (tested through the in-memory
+  client). Tools take typed arguments (UUIDs, `Literal` stages, `Annotated`/`Field` bounds, the
+  nested `ScorecardIn` model), return Pydantic models (structured output with an
+  `outputSchema`), and carry `ToolAnnotations` (reads `read_only_hint`; writes
+  `idempotent_hint`, `update_stage` `destructive_hint`). A refused call is a `ToolError` whose
+  text starts with the reason code. `TransportSecuritySettings` allows only `MCP_ALLOWED_HOSTS`
+  (other Host headers get 421).
+- **Auth:** `McpTokenVerifier` accepts HS256 JWTs with `aud` = `MCP_RESOURCE_URL`, scope `ats`,
+  and either a user id signed with JWT_SECRET (user reloaded per request; inactive or deleted →
+  401) or `agent:<name>` signed with MCP_AGENT_SECRET (must differ from JWT_SECRET; agent acts for
+  the single MVP agency). `AuthSettings(required_scopes=["ats"], validate_token_resource=True)`
+  gives the SDK's 401 with `WWW-Authenticate` and resource metadata, and 403 for a missing scope.
+  Phase 4 session tokens have no `aud` and are refused here; MCP tokens are refused as session
+  cookies (PyJWT rejects an unexpected `aud`). 14 bad-token cases are tested; removing the
+  audience check or the deactivation check makes tests fail (checked).
+- **Found while testing:** the SDK ignores unknown top-level tool arguments (no setting to forbid
+  them); nested models still forbid unknown fields. Accepted: the approval check binds the
+  arguments that matter.
+- **Why:** a separate process keeps MCP routes, auth and lifespan out of the API and its
+  route-protection test; audience-bound short-lived tokens are what the MCP authorization spec
+  asks of a resource server.
+- **Alternatives:** mount in the FastAPI app (metadata path at the root, FastAPI dependencies
+  don't run inside the mount); stdio (no auth); per-user API keys (long-lived, need revocation).
+- **Trade-off:** no OAuth authorization server: the published metadata names the API as issuer,
+  but clients that need OAuth discovery (dynamic registration, authorization code flow) can't
+  connect; only clients that send a static bearer header can (our agent, MCP Inspector). A user
+  MCP token stays valid until it expires (60 minutes) unless the user is deactivated.

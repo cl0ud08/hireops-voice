@@ -62,9 +62,12 @@ class AddScorecardArgs(_Input):
     scorecard: ScorecardIn
 
 
+NoteBody = _text(NOTE_MAX_LENGTH)
+
+
 class AddNoteArgs(_Input):
     application_id: uuid.UUID
-    body: _text(NOTE_MAX_LENGTH)
+    body: NoteBody
 
 
 WriteArgs = UpdateStageArgs | AddScorecardArgs | AddNoteArgs

@@ -68,6 +68,20 @@ class Settings(BaseSettings):
     # Secure cookies are sent only over HTTPS; set false only for http://localhost development.
     auth_cookie_secure: bool = True
 
+    # MCP ATS server (Phase 5): its own process, Streamable HTTP at MCP_RESOURCE_URL. Tokens
+    # name that URL as their audience. MCP_AGENT_SECRET signs the agent's own tokens (at least
+    # 32 characters, different from JWT_SECRET); required by the MCP server and the agent.
+    mcp_host: str = "127.0.0.1"
+    mcp_port: int = Field(default=8001, gt=0, lt=65536)
+    mcp_resource_url: str = "http://127.0.0.1:8001/mcp"
+    mcp_issuer_url: str = "http://127.0.0.1:8000"  # the API, which issues recruiter MCP tokens
+    # Host headers the MCP server accepts (DNS-rebinding protection); `host:port` patterns.
+    mcp_allowed_hosts: list[str] = ["127.0.0.1:8001", "localhost:8001"]
+    mcp_allowed_origins: list[str] = []
+    mcp_agent_secret: SecretStr | None = None
+    mcp_user_token_ttl_minutes: int = Field(default=60, gt=0, le=480)
+    mcp_agent_token_ttl_seconds: int = Field(default=300, gt=0, le=3600)
+
     # Slack approvals (Phase 3). Optional in development and tests (the shortlist endpoint and
     # the Slack callback answer 503 until configured); required when ENVIRONMENT=production.
     slack_bot_token: SecretStr | None = None  # xoxb-...
@@ -88,6 +102,24 @@ class Settings(BaseSettings):
         if self.jwt_secret is not None and len(self.jwt_secret.get_secret_value()) < 32:
             raise ValueError("JWT_SECRET must be at least 32 characters")
         return self
+
+    @model_validator(mode="after")
+    def _mcp_agent_secret_valid(self) -> "Settings":
+        if self.mcp_agent_secret is not None:
+            value = self.mcp_agent_secret.get_secret_value()
+            if len(value) < 32:
+                raise ValueError("MCP_AGENT_SECRET must be at least 32 characters")
+            if self.jwt_secret is not None and value == self.jwt_secret.get_secret_value():
+                raise ValueError("MCP_AGENT_SECRET must differ from JWT_SECRET")
+        return self
+
+    def require_mcp_agent_secret(self) -> str:
+        if self.mcp_agent_secret is None:
+            raise ValueError(
+                "MCP_AGENT_SECRET is not set. Generate one with: "
+                'python -c "import secrets; print(secrets.token_urlsafe(48))"'
+            )
+        return self.mcp_agent_secret.get_secret_value()
 
     def require_jwt_secret(self) -> str:
         """The signing secret; the API calls this at startup so a missing one fails fast."""

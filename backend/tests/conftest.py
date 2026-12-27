@@ -28,6 +28,8 @@ from hireops.workers.broker import RESUME_PARSE, Topology, declare
 
 # Signs test sessions; never the developer's JWT_SECRET from .env.
 TEST_JWT_SECRET = "test-jwt-secret-not-real-0123456789abcdef"
+# Signs test agent MCP tokens; never the developer's MCP_AGENT_SECRET from .env.
+TEST_MCP_AGENT_SECRET = "test-mcp-agent-secret-not-real-0123456789"
 TEST_REDIS_DB = 15
 TEST_PASSWORD = "test-password-not-real"
 
@@ -102,6 +104,9 @@ def test_settings(tmp_path_factory: pytest.TempPathFactory) -> Settings:
             # A fixed test signing secret, never the developer's JWT_SECRET.
             "jwt_secret": SecretStr(TEST_JWT_SECRET),
             "auth_cookie_secure": False,  # the test client talks plain http
+            # MCP: a fixed agent secret; URLs are set per test server (mcp_helpers.py).
+            "mcp_agent_secret": SecretStr(TEST_MCP_AGENT_SECRET),
+            "mcp_allowed_origins": [],
         }
     )
 
