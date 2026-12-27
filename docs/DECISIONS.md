@@ -614,3 +614,29 @@ One entry per non-trivial choice. Rewrite in your own words over time: these are
 - **Alternatives:** a deny-list for MCP tokens (a Redis lookup per MCP request); long-lived API
   keys stored hashed (a table and a revocation UI).
 - **Trade-off:** logging out doesn't end an issued MCP token; deactivating the user does, at once.
+
+### 2026-12-27: Phase 5 — the agent writes to the ATS only through MCP, after a Slack approval (draft)
+- **Decision:** a separate checkpointed graph `ats_write`, one thread per approval
+  (`ats_write:<approval id>`): `load_context → await_approval (interrupt) → write_ats →
+  record_result`. `propose()` creates the pending `ats_write` approval for one exact tool call
+  (one pending write per application), starts the thread and posts the proposal to Slack, showing
+  every value that will be written (full note, every scorecard item, the stage change). The Slack
+  callback is shared with call approvals (same buttons, linked-user check, row lock); only the
+  re-rendered message depends on the action. The `approval.resume` worker routes by action; its
+  startup catch-up also resumes decided `ats_write` approvals without an `ats_write.finished`
+  entry. `write_ats` calls the MCP tool with the approval id through the SDK client
+  (`agent/ats_client.py`, a 5-minute agent token per call). A server refusal (reason code) is
+  permanent and recorded (`outcome: refused`); anything else (server down, timeout) raises, the
+  thread keeps its place, and the next resume continues from `write_ats`.
+- **Why:** the approval comes before the MCP call (SPEC §2), the server checks it again, and a
+  crash anywhere is safe: a repeated MCP call for the same approval is a replay, never a second
+  write (tested by calling MCP first and then resuming).
+- **Checked:** routing a rejected write to `write_ats` anyway makes the rejection test fail, and
+  the MCP server still refuses that write (`approval_rejected`): two independent layers. A
+  static test allows exactly one approval-status assignment in production code, in the Slack
+  callback.
+- **Alternatives:** extend `screening_pipeline` (changes the shape of a graph while threads
+  wait; Phase 7 sits between); write directly from the worker without MCP (SPEC requires MCP).
+- **Trade-off:** the worker needs the MCP server running to apply approved writes; until it is,
+  the write waits (catch-up on the next start). The Slack message shows the decision, not
+  whether the write later succeeded; `get_application` and the audit log show that.

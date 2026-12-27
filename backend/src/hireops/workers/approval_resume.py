@@ -1,4 +1,8 @@
-"""The approval.resume worker: a recruiter decided in Slack -> resume the screening_pipeline.
+"""The approval.resume worker: a recruiter decided in Slack -> resume the waiting graph.
+
+`call` approvals resume the application's `screening_pipeline` thread; `ats_write` approvals
+(Phase 5) resume their `ats_write` thread, which then writes to the ATS through MCP (so this
+worker needs the MCP ATS server running, and MCP_AGENT_SECRET).
 
     uv run --project backend python -m hireops.workers.approval_resume
 
@@ -8,7 +12,9 @@ waiting on that approval is left alone, so redeliveries are harmless.
 
 Catch-up at startup: a decision recorded but never resumed (the API crashed between its commit
 and the publish, or the message was dead-lettered) is resumed before consuming starts. That
-covers every gap between "decided" and "applied" without an outbox table.
+covers every gap between "decided" and "applied" without an outbox table. For `ats_write`,
+that is every decided approval whose thread has not recorded `ats_write.finished`, including
+one whose MCP call failed earlier (the thread continues from the failed step).
 """
 
 import asyncio
@@ -16,13 +22,22 @@ import logging
 import signal
 
 from aio_pika.abc import AbstractChannel
-from sqlalchemy import select
+from sqlalchemy import Text, exists, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from hireops.agent.ats_client import AtsClient
+from hireops.agent.ats_write import FINISHED
 from hireops.agent.pipeline import LazyPipeline, PipelineError
 from hireops.core.config import Settings, get_settings
 from hireops.db import audit
-from hireops.db.models import Application, ApplicationStage, Approval, ApprovalStatus
+from hireops.db.models import (
+    Application,
+    ApplicationStage,
+    Approval,
+    ApprovalAction,
+    ApprovalStatus,
+    AuditLog,
+)
 from hireops.workers.broker import APPROVAL_RESUME, ApprovalResumeMessage, Topology
 from hireops.workers.consumer import serve
 
@@ -33,10 +48,22 @@ ACTOR = "worker:approval.resume"
 
 class ApprovalResumer:
     def __init__(
-        self, *, sessionmaker: async_sessionmaker[AsyncSession], pipeline: LazyPipeline
+        self,
+        *,
+        sessionmaker: async_sessionmaker[AsyncSession],
+        pipeline: LazyPipeline,
+        ats: AtsClient,
     ) -> None:
         self._sessionmaker = sessionmaker
         self._pipeline = pipeline
+        self._ats = ats
+
+    async def _resume(self, approval: Approval) -> bool:
+        if approval.action == ApprovalAction.ATS_WRITE:
+            ats_write = await self._pipeline.get_ats_write(self._ats)
+            return await ats_write.resume(approval.id)
+        pipeline = await self._pipeline.get()
+        return await pipeline.resume(approval.application_id, approval.id)
 
     async def process(self, msg: ApprovalResumeMessage) -> None:
         async with self._sessionmaker() as session:
@@ -45,11 +72,11 @@ class ApprovalResumer:
             raise PipelineError(f"approval {msg.approval_id} not found for this application")
         if approval.status == ApprovalStatus.PENDING:
             raise PipelineError(f"approval {msg.approval_id} is not decided")
-        pipeline = await self._pipeline.get()
-        resumed = await pipeline.resume(msg.application_id, msg.approval_id)
+        resumed = await self._resume(approval)
         logger.info(
-            "approval=%s application=%s decision=%s resumed=%s",
+            "approval=%s action=%s application=%s decision=%s resumed=%s",
             msg.approval_id,
+            approval.action,
             msg.application_id,
             approval.status,
             resumed,
@@ -75,26 +102,42 @@ class ApprovalResumer:
 
     async def catch_up(self) -> int:
         """Resume every decided approval whose application still waits. Returns how many."""
+        finished = exists().where(
+            AuditLog.action == FINISHED,
+            AuditLog.payload["approval_id"].astext == Approval.id.cast(Text),
+        )
         async with self._sessionmaker() as session:
-            rows = (
-                await session.execute(
-                    select(Approval.id, Approval.application_id)
+            calls = (
+                await session.scalars(
+                    select(Approval)
                     .join(Application, Application.id == Approval.application_id)
                     .where(
+                        Approval.action == ApprovalAction.CALL,
                         Approval.status != ApprovalStatus.PENDING,
                         Application.stage == ApplicationStage.AWAITING_CALL_APPROVAL,
                     )
                     .order_by(Approval.decided_at)
                 )
             ).all()
+            writes = (
+                await session.scalars(
+                    select(Approval)
+                    .where(
+                        Approval.action == ApprovalAction.ATS_WRITE,
+                        Approval.status != ApprovalStatus.PENDING,
+                        ~finished,
+                    )
+                    .order_by(Approval.decided_at)
+                )
+            ).all()
+        rows = [*calls, *writes]
         resumed = 0
-        for approval_id, application_id in rows:
+        for approval in rows:
             try:
-                pipeline = await self._pipeline.get()
-                if await pipeline.resume(application_id, approval_id):
+                if await self._resume(approval):
                     resumed += 1
             except Exception:  # one bad thread must not block the others or the worker
-                logger.exception("catch-up failed approval=%s", approval_id)
+                logger.exception("catch-up failed approval=%s", approval.id)
         if rows:
             logger.info("catch-up: %d of %d decided approval(s) resumed", resumed, len(rows))
         return resumed
@@ -111,7 +154,9 @@ async def run(
     ) -> ApprovalResumer:
         pipeline = LazyPipeline(settings.database_url, sessionmaker)
         pipelines.append(pipeline)
-        return ApprovalResumer(sessionmaker=sessionmaker, pipeline=pipeline)
+        return ApprovalResumer(
+            sessionmaker=sessionmaker, pipeline=pipeline, ats=AtsClient(settings)
+        )
 
     async def before_consume(processor: ApprovalResumer) -> None:
         await processor.catch_up()

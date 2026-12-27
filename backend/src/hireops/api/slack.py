@@ -12,7 +12,8 @@ A click is applied only if:
 
 `decided_by` is `user:<uuid>`; the audit entry also records the Slack member id. The decision
 and its audit entry commit together; then `approval.resume` is queued (the worker
-resumes the graph, reading the decision from the database) and the message is re-rendered.
+resumes the graph, reading the decision from the database) and the message is re-rendered:
+the shortlist for `call` approvals, the proposed write for `ats_write` approvals (Phase 5).
 If queuing fails, the worker's startup catch-up resumes it. `process_before_response=True`:
 Slack gets its 200 when the listener finishes, which stays well inside Slack's 3 seconds
 (database update, one publish, one message update capped at UPDATE_TIMEOUT_SECONDS).
@@ -34,11 +35,12 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from hireops.core.config import Settings
 from hireops.db import audit
-from hireops.db.approvals import decider_refs, shortlist_entries
-from hireops.db.models import Application, Approval, ApprovalStatus, Job, User
+from hireops.db.approvals import ats_write_entry, decider_refs, shortlist_entries
+from hireops.db.models import Application, Approval, ApprovalAction, ApprovalStatus, Job, User
 from hireops.integrations.slack import (
     APPROVE_ACTION,
     REJECT_ACTION,
+    ats_write_message,
     shortlist_message,
     slack_user,
 )
@@ -48,6 +50,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["slack"])
 
 UPDATE_TIMEOUT_SECONDS = 2.0
+NOT_ALLOWED = "You are not allowed to approve or reject this."
 
 
 @router.post("/slack/events", include_in_schema=False)
@@ -149,10 +152,16 @@ def create_bolt_app(
         except Exception as exc:  # a note to one user; never fail the request over it
             logger.warning("ephemeral message failed: %s", exc)
 
-    async def refresh_message(channel: str, ts: str, job_title: str) -> None:
+    async def refresh_message(channel: str, ts: str, approval: Approval, job_title: str) -> None:
         async with sessionmaker() as session:
-            entries = await shortlist_entries(session, slack_ts=ts)
-        text, blocks = shortlist_message(job_title, entries)
+            if approval.action == ApprovalAction.ATS_WRITE:
+                entry = await ats_write_entry(session, approval.id)
+                if entry is None:
+                    return
+                text, blocks = ats_write_message(entry)
+            else:
+                entries = await shortlist_entries(session, slack_ts=ts)
+                text, blocks = shortlist_message(job_title, entries)
         try:
             await asyncio.wait_for(
                 client.chat_update(channel=channel, ts=ts, text=text, blocks=blocks),
@@ -181,7 +190,7 @@ def create_bolt_app(
         )
         if outcome.kind == "not_allowed":
             logger.warning("approval click refused: %s is not a linked, active user", user)
-            await ephemeral(channel, user, "You are not allowed to approve or reject calls.")
+            await ephemeral(channel, user, NOT_ALLOWED)
             return
         if outcome.kind == "not_found":
             await ephemeral(channel, user, "This approval was not found in this message.")
@@ -202,7 +211,7 @@ def create_bolt_app(
                 )
             except Exception as exc:  # the worker's startup catch-up resumes it
                 logger.error("queueing approval.resume failed approval=%s: %s", approval.id, exc)
-        await refresh_message(channel, message_ts, outcome.job_title)
+        await refresh_message(channel, message_ts, approval, outcome.job_title)
 
     @bolt.action(APPROVE_ACTION)
     async def approve(ack, body, action) -> None:  # noqa: ANN001

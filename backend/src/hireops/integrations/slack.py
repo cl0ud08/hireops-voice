@@ -119,3 +119,110 @@ def shortlist_message(job_title: str, entries: list[ShortlistEntry]) -> tuple[st
     for rank, entry in enumerate(entries, start=1):
         blocks += [{"type": "divider"}, _candidate_section(rank, entry), _decision_block(entry)]
     return text, blocks
+
+
+# --- ATS write proposals (Phase 5) -------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class AtsWriteEntry:
+    approval_id: str
+    application_id: str
+    tool: str  # update_stage | add_scorecard | add_note
+    arguments: dict[str, Any]  # exactly what the approval authorizes
+    candidate_name: str
+    job_title: str
+    current_stage: str
+    status: str  # pending | approved | rejected
+    decided_by: str | None
+
+
+TOOL_TITLES = {
+    "add_scorecard": "Write scorecard",
+    "add_note": "Add note",
+    "update_stage": "Change stage",
+}
+
+
+def _mrkdwn(text: str) -> dict[str, Any]:
+    return {"type": "section", "text": {"type": "mrkdwn", "text": text}}
+
+
+def _quote(text: str) -> str:
+    return "\n".join(f">{line}" if line else ">" for line in escape(text).splitlines())
+
+
+def _write_details(entry: AtsWriteEntry) -> list[dict[str, Any]]:
+    """Every value the recruiter approves, untruncated (Slack: 3,000 characters per section,
+    50 blocks per message; a scorecard has at most 20 items of at most ~1,200 characters)."""
+    args = entry.arguments
+    if entry.tool == "add_note":
+        return [_mrkdwn(f"*Note*\n{_quote(args['body'])}")]
+    if entry.tool == "update_stage":
+        return [_mrkdwn(f"Move from `{entry.current_stage}` to `{args['to_stage']}`")]
+    card = args["scorecard"]
+    blocks = [
+        _mrkdwn(
+            f"*Overall {card['overall']}/5* · recommendation *{escape(card['recommendation'])}*"
+        )
+    ]
+    for item in card["items"]:
+        blocks.append(
+            _mrkdwn(
+                f"*{escape(item['criterion'])}* · {item['rating']}/5\n{_quote(item['evidence'])}"
+            )
+        )
+    return blocks
+
+
+def _write_decision_block(entry: AtsWriteEntry) -> dict[str, Any]:
+    if entry.status == "pending":
+        title = TOOL_TITLES.get(entry.tool, entry.tool)
+        return {
+            "type": "actions",
+            "block_id": f"{BLOCK_PREFIX}{entry.approval_id}",
+            "elements": [
+                {
+                    "type": "button",
+                    "action_id": APPROVE_ACTION,
+                    "text": {"type": "plain_text", "text": "Approve write"},
+                    "style": "primary",
+                    "value": entry.approval_id,
+                    "confirm": {
+                        "title": {"type": "plain_text", "text": f"{title}?"},
+                        "text": {
+                            "type": "mrkdwn",
+                            "text": f"Write this to the ATS for *{escape(entry.candidate_name)}*?",
+                        },
+                        "confirm": {"type": "plain_text", "text": "Approve"},
+                        "deny": {"type": "plain_text", "text": "Cancel"},
+                    },
+                },
+                {
+                    "type": "button",
+                    "action_id": REJECT_ACTION,
+                    "text": {"type": "plain_text", "text": "Reject"},
+                    "style": "danger",
+                    "value": entry.approval_id,
+                },
+            ],
+        }
+    verdict = "✅ Write approved" if entry.status == "approved" else "❌ Rejected"
+    return {
+        "type": "context",
+        "elements": [{"type": "mrkdwn", "text": f"{verdict} by {slack_user(entry.decided_by)}"}],
+    }
+
+
+def ats_write_message(entry: AtsWriteEntry) -> tuple[str, list[dict]]:
+    """(fallback text, blocks) for one proposed ATS write; re-rendered after the decision."""
+    title = TOOL_TITLES.get(entry.tool, entry.tool)
+    who = f"{escape(entry.candidate_name)} · {escape(entry.job_title)}"
+    text = f"{title} for {entry.candidate_name} ({entry.job_title}): approval needed"
+    blocks: list[dict[str, Any]] = [
+        _mrkdwn(f"*ATS write: {title}*\n{who} · stage `{entry.current_stage}`"),
+        {"type": "divider"},
+        *_write_details(entry),
+        _write_decision_block(entry),
+    ]
+    return text, blocks

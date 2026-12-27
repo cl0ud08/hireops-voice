@@ -225,25 +225,44 @@ class Pipeline:
 
 class LazyPipeline:
     """Opens the checkpointer on first use, so the API and workers start (and /health can
-    report it) while Postgres is down. One instance per process; `aclose()` on shutdown."""
+    report it) while Postgres is down. One instance per process; `aclose()` on shutdown.
+    `get_ats_write()` builds the Phase 5 `ats_write` graph on the same checkpointer."""
 
     def __init__(self, database_url: str, sessionmaker: async_sessionmaker[AsyncSession]) -> None:
         self._database_url = database_url
         self._sessionmaker = sessionmaker
         self._stack = AsyncExitStack()
+        self._checkpointer: BaseCheckpointSaver | None = None
         self._pipeline: Pipeline | None = None
+        self._ats_write: Any = None
         self._lock = asyncio.Lock()
+
+    async def _get_checkpointer(self) -> BaseCheckpointSaver:
+        if self._checkpointer is None:
+            async with self._lock:
+                if self._checkpointer is None:
+                    self._checkpointer = await self._stack.enter_async_context(
+                        open_checkpointer(self._database_url)
+                    )
+        return self._checkpointer
 
     async def get(self) -> Pipeline:
         if self._pipeline is None:
-            async with self._lock:
-                if self._pipeline is None:
-                    checkpointer = await self._stack.enter_async_context(
-                        open_checkpointer(self._database_url)
-                    )
-                    self._pipeline = Pipeline(checkpointer, self._sessionmaker)
+            self._pipeline = Pipeline(await self._get_checkpointer(), self._sessionmaker)
         return self._pipeline
+
+    async def get_ats_write(self, ats: Any) -> Any:
+        """The `ats_write` pipeline (hireops.agent.ats_write), using `ats` for MCP calls."""
+        from hireops.agent.ats_write import AtsWritePipeline  # imports this module
+
+        if self._ats_write is None:
+            self._ats_write = AtsWritePipeline(
+                await self._get_checkpointer(), self._sessionmaker, ats
+            )
+        return self._ats_write
 
     async def aclose(self) -> None:
         self._pipeline = None
+        self._ats_write = None
+        self._checkpointer = None
         await self._stack.aclose()
