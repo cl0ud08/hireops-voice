@@ -507,3 +507,16 @@ One entry per non-trivial choice. Rewrite in your own words over time: these are
   mistakes (exposes the values to tool output).
 - **Trade-off:** a misplaced secret inside `.env` itself cannot be detected by tooling; rotation
   before Phase 9 covers any earlier exposure.
+
+### 2026-12-27: Phase 4 — `set-password` CLI command
+- **Decision:** `python -m hireops.cli.users set-password --email <email>` finds the user by
+  normalized (lower-case) email, reads the new password twice at a hidden prompt, stores a new
+  Argon2 hash with a `user.password_reset` audit entry (actor `cli:users`, payload only the user
+  id) in one commit, then deletes that email's login failure counter in Redis. A deactivated user
+  can be given a password but stays unable to log in (the command says so).
+- **Why:** the known limitation "no password reset yet" left a locked-out admin with no recovery
+  except recreating the account; whoever can run the CLI already has database access.
+- **Alternatives:** an admin `POST /users/{id}/password` endpoint (more surface, not needed yet);
+  self-service reset by email (outside SPEC).
+- **Trade-off:** sessions issued before the reset stay valid until they expire (8 hours); revoking
+  them would need a per-user token version.

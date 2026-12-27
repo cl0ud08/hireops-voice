@@ -252,3 +252,56 @@ def test_cli_reports_a_duplicate_email(anon_api: Api, capsys: pytest.CaptureFixt
 def test_cli_password_is_never_an_argument() -> None:
     with pytest.raises(SystemExit):
         cli.main(["create", "--email", "a@b.in", "--role", "admin", "--password", "x"])
+
+
+def test_cli_set_password_resets_and_clears_lockout(
+    anon_api: Api, capsys: pytest.CaptureFixture
+) -> None:
+    user_id = create_user(anon_api.db, "owner@agency.in", role="admin")
+    for _ in range(5):
+        assert anon_api.login("owner@agency.in", "wrong-password").status_code == 401
+    assert anon_api.login("owner@agency.in").status_code == 429  # locked out
+    old_hash = anon_api.db.fetchval("SELECT password_hash FROM users")
+    new_password = "a-brand-new-password"
+
+    argv = ["set-password", "--email", "Owner@Agency.IN"]  # matched case-insensitively
+    assert _run(anon_api, argv, new_password, new_password) == 0
+
+    assert "password set for owner@agency.in" in capsys.readouterr().out
+    new_hash = anon_api.db.fetchval("SELECT password_hash FROM users")
+    assert new_hash != old_hash and new_password not in new_hash
+    entry = _audit(anon_api, "user.password_reset")[0]
+    assert entry == {"actor": "cli:users", "user_id": user_id}  # no password material
+    assert anon_api.login("owner@agency.in").status_code == 401  # old password gone, not 429
+    assert anon_api.login("owner@agency.in", new_password).status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("email", "answers", "error"),
+    [
+        ("nobody@agency.in", ("a-long-password", "a-long-password"), "no user with email"),
+        ("owner@agency.in", ("a-long-password", "another-password"), "passwords do not match"),
+        ("owner@agency.in", ("short", "short"), "password must be"),
+    ],
+)
+def test_cli_set_password_rejects_bad_input(
+    anon_api: Api, capsys: pytest.CaptureFixture, email: str, answers: tuple, error: str
+) -> None:
+    create_user(anon_api.db, "owner@agency.in")
+    old_hash = anon_api.db.fetchval("SELECT password_hash FROM users")
+
+    assert _run(anon_api, ["set-password", "--email", email], *answers) == 1
+
+    assert error in capsys.readouterr().err
+    assert anon_api.db.fetchval("SELECT password_hash FROM users") == old_hash
+    assert _audit(anon_api, "user.password_reset") == []
+
+
+def test_cli_set_password_warns_for_a_deactivated_user(
+    anon_api: Api, capsys: pytest.CaptureFixture
+) -> None:
+    create_user(anon_api.db, "gone@agency.in", is_active=False)
+
+    assert _run(anon_api, ["set-password", "--email", "gone@agency.in"], *[TEST_PASSWORD] * 2) == 0
+
+    assert "deactivated" in capsys.readouterr().err

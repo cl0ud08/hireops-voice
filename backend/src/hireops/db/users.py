@@ -135,3 +135,22 @@ async def update_user(
         )
     await session.commit()
     return user
+
+
+async def find_by_email(session: AsyncSession, email: str) -> User | None:
+    return await session.scalar(select(User).where(User.email == normalize_email(email)))
+
+
+async def set_password(session: AsyncSession, user: User, password: str, *, actor: str) -> User:
+    """Replace the password hash; the audit entry carries no password material."""
+    check_password(password)
+    user.password_hash = await asyncio.to_thread(hash_password, password)  # slow by design
+    audit.record(
+        session,
+        agency_id=user.agency_id,
+        actor=actor,
+        action="user.password_reset",
+        payload={"user_id": str(user.id)},
+    )
+    await session.commit()
+    return user

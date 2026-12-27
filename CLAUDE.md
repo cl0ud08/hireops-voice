@@ -62,6 +62,8 @@ characters: `python -c "import secrets; print(secrets.token_urlsafe(48))"`) and 
 - `uv run --project backend python -m hireops.cli.users create --email <email> --role admin
   [--slack-user-id U…]` (creates a user, e.g. the first admin; password at a hidden prompt, twice;
   a linked Slack member id makes the user a Slack approver)
+- `uv run --project backend python -m hireops.cli.users set-password --email <email>` (new password at
+  a hidden prompt, twice; audit entry `user.password_reset`; clears that email's login lockout)
 - `uv run --project backend python -m hireops.workers.application_score` (the `application.score`
   worker: scores each parsed application; the `resume.parse` worker queues them)
 - `uv run --project backend python -m hireops.workers.approval_resume` (the `approval.resume`
