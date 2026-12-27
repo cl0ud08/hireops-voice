@@ -670,3 +670,20 @@ One entry per non-trivial choice. Rewrite in your own words over time: these are
   real client, real Slack and the real worker.
 - **Trade-off:** the token sits on the Inspector's command line (visible in the local process
   list) for up to 60 minutes; acceptable on a developer machine, documented in the guide.
+
+### 2026-12-27: Phase 5 manual run — refused Slack clicks are logged and audited
+- **Found:** during the manual run, an "Approve write" click returned 200 (ngrok) but recorded
+  nothing: the approval stayed pending and no audit entry mentioned the click. The callback
+  answers 200 for every handled click; two branches refused without a decision, and the
+  "not found in this message" branch wrote neither a log line nor an audit entry. A first theory
+  (an orphaned older copy of the message) was ruled out: the first post failed with
+  `invalid_auth`, so only the reposted copy exists.
+- **Decision:** every refused click writes `approval.click_refused` (and a warning log line)
+  with the reason (`user_not_linked`, `button_value_invalid`, `approval_not_found`,
+  `other_agency`, `other_channel`, `other_message`), the clicked channel and message ts, the
+  ones stored on the approval, and the approval's action and status. Another agency's approval
+  is not echoed. Actor: the linked user, or `slack:<member id>` when the clicker isn't linked.
+- **Also verified:** a click on the message an `ats_write` approval points to (as `repost`
+  leaves it) is decided and queued; a listener crash is not reported to Slack as 200.
+- **Trade-off:** clicks by anyone in the channel can add audit rows; acceptable for one agency's
+  private approvals channel.
