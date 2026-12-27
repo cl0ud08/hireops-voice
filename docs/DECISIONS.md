@@ -653,3 +653,20 @@ One entry per non-trivial choice. Rewrite in your own words over time: these are
   proposals (not in SPEC).
 - **Trade-off:** one more command to retire or keep as a dev tool once Phase 7c proposes
   scorecards itself.
+
+### 2026-12-27: Phase 5 — testing with MCP Inspector (draft)
+- **Decision:** `docs/MCP_SETUP.md` runs the whole path by hand: an MCP token from
+  `POST /auth/mcp-token`, Inspector 2.21.0 (pinned) in CLI mode with
+  `--header "Authorization: Bearer …"` for reads, a refused write, a replay and an
+  `arguments_differ` refusal; proposals via the dev CLI, approved or rejected in Slack; the audit
+  trail; the Inspector web UI with the same header. Rehearsed against a throwaway local server
+  (temporary agent secret, read-only calls): `tools/list` shows the five tools, `list_jobs`
+  returns structured results, and without a token the Inspector attempts OAuth and stops
+  (expected: the server has no authorization server). The Inspector created only an empty
+  `~/.mcp-inspector/storage` folder; the token is never saved to its catalog, where headers are
+  stored as plain text.
+- **Why:** SPEC §5's Phase 5 criterion is "tested with MCP Inspector and from the agent"; the
+  automated HTTP tests cover the same calls on every PR, and the manual run shows them with a
+  real client, real Slack and the real worker.
+- **Trade-off:** the token sits on the Inspector's command line (visible in the local process
+  list) for up to 60 minutes; acceptable on a developer machine, documented in the guide.

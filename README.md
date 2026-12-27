@@ -18,8 +18,8 @@ schedule the interview. **Every step that reaches a candidate needs a recruiter'
 | | Score candidates per requirement, quoting the resume as evidence | ✅ Built |
 | | Approve or reject the shortlist in Slack | ✅ Built |
 | | Recover from crashes without losing or repeating a decision | ✅ Built |
-| **2. Platform** | Recruiter login and roles | 🚧 Planned |
-| | Send scorecards to an applicant tracking system over MCP | 🚧 Planned |
+| **2. Platform** | Recruiter login and roles | ✅ Built |
+| | MCP server for the applicant tracking system; every write approved in Slack first | ✅ Built |
 | | Recruiter dashboard (Next.js) | 🚧 Planned |
 | **3. Voice** | AI screening calls (Pipecat, Exotel) | 🚧 Planned |
 | | Interview booking and WhatsApp confirmation | 🚧 Planned |
@@ -41,11 +41,14 @@ flowchart LR
     API -->|decision| MQ
     MQ --> W[Resume worker]
     W --> G
+    W --> AW[ATS write graph]
+    AW -->|approved call + bearer token| MCP[MCP ATS server]
+    MCP -->|checks the approval again| DB
     W -.-> V[Voice screening call]
-    V -.-> M[Scorecard to ATS via MCP]
-    M -.-> B[Calendar + WhatsApp]
+    V -.->|scorecard proposal| AW
+    V -.-> B[Calendar + WhatsApp]
     classDef planned stroke-dasharray: 5 5,color:#888
-    class V,M,B planned
+    class V,B planned
 ```
 
 Solid lines are built and dashed lines are planned.
@@ -54,7 +57,11 @@ Solid lines are built and dashed lines are planned.
 2. Workers parse each resume and score it against every requirement in the job.
 3. The recruiter requests a shortlist, which is posted to Slack.
 4. A LangGraph workflow pauses for each candidate until the recruiter approves or rejects.
-5. *Planned:* an approved candidate gets a voice screening call, then an interview slot.
+5. A proposed ATS write (scorecard, note or stage change) is posted to Slack in full. After
+   approval, the agent makes exactly that call on the MCP ATS server, which checks the approval
+   again, uses it once, and audits the write. Clients authenticate with short-lived tokens
+   issued for the MCP server only.
+6. *Planned:* an approved candidate gets a voice screening call, then an interview slot.
 
 ## Why approval is hard to get right
 
@@ -94,10 +101,11 @@ The keyword baseline did better on 2 of the 5 jobs. Full reports:
 |---|---|
 | Backend | Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2.0 (async), Alembic |
 | Agent | LangGraph with a Postgres checkpointer |
+| MCP | Official `mcp` Python SDK 2.x (`MCPServer`), Streamable HTTP, bearer-token auth |
 | Data and jobs | PostgreSQL 16, pgvector, RabbitMQ, Redis |
 | LLM | Gemini in development; Anthropic and OpenAI supported but not yet evaluated |
 | Quality | pytest, recorded LLM evals, ruff, GitHub Actions |
-| Planned | Pipecat, Exotel, FastMCP, Next.js, Google Calendar, WhatsApp Cloud API, AWS |
+| Planned | Pipecat, Exotel, Next.js, Google Calendar, WhatsApp Cloud API, AWS |
 
 ## Run it locally
 

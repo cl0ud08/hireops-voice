@@ -67,7 +67,8 @@ characters: `python -c "import secrets; print(secrets.token_urlsafe(48))"`) and 
 - `uv run --project backend python -m hireops.workers.application_score` (the `application.score`
   worker: scores each parsed application; the `resume.parse` worker queues them)
 - `uv run --project backend python -m hireops.workers.approval_resume` (the `approval.resume`
-  worker: resumes screening_pipeline threads after a Slack decision; catches up on startup)
+  worker: resumes screening_pipeline threads after a Slack decision, and `ats_write` threads, which
+  need the MCP server running; catches up on startup)
 - `uv run --project backend python backend/scripts/generate_synthetic_data.py --out data --seed 42`
   (30 resumes, 5 JDs, 4 bad files and `manifest.json` into git-ignored `data/`; deterministic)
 - `uv run --project backend python -m hireops.workers.resume_parse` (the `resume.parse` worker; needs
@@ -87,6 +88,14 @@ characters: `python -c "import secrets; print(secrets.token_urlsafe(48))"`) and 
   `http://127.0.0.1:8001/mcp`; needs `JWT_SECRET` and `MCP_AGENT_SECRET` in `.env`. Bearer token for a
   recruiter: `POST /auth/mcp-token` with session cookie + `X-CSRF-Token`; valid 60 minutes, for the MCP
   server only. Every write tool needs an approved `ats_write` approval for that exact call)
+- `uv run --project backend python -m hireops.cli.ats propose --application <id> --tool add_note|add_scorecard|update_stage --args <file.json>`
+  (development only, refused in production: proposes one ATS write, posts it to Slack; after a
+  recruiter approves, the `approval.resume` worker runs it through the MCP server. `repost
+  --approval <id>` re-sends a proposal whose Slack post failed. Full manual run with MCP Inspector:
+  `docs/MCP_SETUP.md`)
+- MCP Inspector (Node 22.23.4+): `npx -y @modelcontextprotocol/inspector@2.21.0 --cli http://127.0.0.1:8001/mcp
+  --transport http --header "Authorization: Bearer $MCP_TOKEN" --method tools/list` (token from
+  `POST /auth/mcp-token`; without one the Inspector attempts OAuth and stops)
 - `docker run --rm -v "$PWD":/repo:ro zricethezav/gitleaks:latest git /repo --log-opts="--all"`
   (secret scan of all history; `.gitleaks.toml` allowlists only fixture cache keys; expect no leaks)
 
