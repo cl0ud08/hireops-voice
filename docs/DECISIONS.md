@@ -547,3 +547,26 @@ One entry per non-trivial choice. Rewrite in your own words over time: these are
 - **Trade-off:** the existing "one pending approval per application and action" index means one
   pending ATS write per application at a time. Downgrade deletes Phase 5 rows and moves
   `screened` / `not_selected` back to `call_approved` (the earlier stage of `not_selected` is lost).
+
+### 2026-12-27: Phase 5 — the approval gate lives in the ATS service, for every caller (draft)
+- **Decision:** `mcp_ats/service.py` holds the five operations as plain async functions; the MCP
+  server only adapts them. A write needs the id of an `ats_write` approval that belongs to the
+  caller's agency and the same application, is approved, names this tool, and whose stored
+  arguments equal the call's after both go through the same Pydantic model (so whitespace or key
+  order can't make a difference). The approval row is locked (`FOR UPDATE`) for the whole write;
+  the write, `executed_at` + `result`, and an `ats.<tool>` audit entry (ids, from/to stage,
+  `approved_by`, SHA-256 of the arguments; never note text or scorecard content) commit together.
+  The same approval with the same arguments returns the stored result without writing (safe
+  retry); with other arguments it is refused. Refusals change nothing and are audited as
+  `ats.write_refused` with a reason code. `update_stage` follows a transition table
+  (`call_approved`/`screened` → `not_selected`); `add_scorecard` needs `call_approved`, writes
+  one scorecard and moves the application to `screened` in the same transaction.
+- **Why:** SPEC §2 requires recruiter approval for every ATS write. Enforcing it in the server,
+  not only in the agent, also covers Inspector, Claude Desktop or any other client holding a
+  recruiter's token, which may be driven by a model.
+- **Checked:** removing the `_check_approval` call makes 9 tests fail (every refusal case, the
+  other-agency case and the reused-approval case).
+- **Alternatives:** gate only in the agent (any other client could write); recruiters write
+  directly without approval (an LLM client with their token would too).
+- **Trade-off:** a recruiter using Inspector also needs an approval per write; a refused write
+  for a stale stage leaves the approval unused, and a new proposal is needed if the stage moved.
