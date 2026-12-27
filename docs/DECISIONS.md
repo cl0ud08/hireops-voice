@@ -520,3 +520,170 @@ One entry per non-trivial choice. Rewrite in your own words over time: these are
   self-service reset by email (outside SPEC).
 - **Trade-off:** sessions issued before the reset stay valid until they expire (8 hours); revoking
   them would need a per-user token version.
+
+### 2026-12-27: Phase 5 — `mcp` 2.x `MCPServer`, not FastMCP (draft)
+- **Decision:** `mcp>=2.4.1,<3`. In 2.x the SDK's FastMCP class is `MCPServer`
+  (`from mcp.server import MCPServer`); `mcp.server.fastmcp` was removed with no alias. SPEC,
+  CLAUDE.md and PROMPTS said "FastMCP": flagged and amended to "MCPServer (formerly FastMCP)".
+  Imports and signatures were checked against the installed 2.4.1, not only the docs.
+- **Why:** 1.x is maintenance-only; 2.x implements the 2026-07-28 protocol and still serves
+  older clients.
+- **Alternatives:** pin `mcp<2` to keep the FastMCP name (no new fixes).
+- **Trade-off:** most tutorials still show `FastMCP`; the SDK's own docs are the reference.
+
+### 2026-12-27: Phase 5 — schema: scorecards, notes, single-use `ats_write` approvals (draft)
+- **Decision (migration 0006):** `scorecards` (one per application; items as
+  [{criterion, rating 1–5, evidence}], overall 1–5, recommendation advance | hold | reject) and
+  `notes` (body 1–2,000 characters; not in SPEC before, amended). Both record `created_by` (the MCP
+  principal) and the `approval_id` their write used (unique). `approvals` gains action
+  `ats_write`, `payload` (the tool and its arguments; required exactly for `ats_write`), and
+  `executed_at` + `result`, set together and only on an approved row. New stages `screened` and
+  `not_selected`.
+- **Why:** the approval names the exact call it authorizes, so an approval for one note can't be
+  replayed for another write; the stored result lets an identical retry return the same answer.
+  Notes in `audit_log` would break its "ids only" rule.
+- **Alternatives:** a separate pending-writes table (one more join for the same data); note text
+  in the audit log.
+- **Trade-off:** the existing "one pending approval per application and action" index means one
+  pending ATS write per application at a time. Downgrade deletes Phase 5 rows and moves
+  `screened` / `not_selected` back to `call_approved` (the earlier stage of `not_selected` is lost).
+
+### 2026-12-27: Phase 5 — the approval gate lives in the ATS service, for every caller (draft)
+- **Decision:** `mcp_ats/service.py` holds the five operations as plain async functions; the MCP
+  server only adapts them. A write needs the id of an `ats_write` approval that belongs to the
+  caller's agency and the same application, is approved, names this tool, and whose stored
+  arguments equal the call's after both go through the same Pydantic model (so whitespace or key
+  order can't make a difference). The approval row is locked (`FOR UPDATE`) for the whole write;
+  the write, `executed_at` + `result`, and an `ats.<tool>` audit entry (ids, from/to stage,
+  `approved_by`, SHA-256 of the arguments; never note text or scorecard content) commit together.
+  The same approval with the same arguments returns the stored result without writing (safe
+  retry); with other arguments it is refused. Refusals change nothing and are audited as
+  `ats.write_refused` with a reason code. `update_stage` follows a transition table
+  (`call_approved`/`screened` → `not_selected`); `add_scorecard` needs `call_approved`, writes
+  one scorecard and moves the application to `screened` in the same transaction.
+- **Why:** SPEC §2 requires recruiter approval for every ATS write. Enforcing it in the server,
+  not only in the agent, also covers Inspector, Claude Desktop or any other client holding a
+  recruiter's token, which may be driven by a model.
+- **Checked:** removing the `_check_approval` call makes 9 tests fail (every refusal case, the
+  other-agency case and the reused-approval case).
+- **Alternatives:** gate only in the agent (any other client could write); recruiters write
+  directly without approval (an LLM client with their token would too).
+- **Trade-off:** a recruiter using Inspector also needs an approval per write; a refused write
+  for a stale stage leaves the approval unused, and a new proposal is needed if the stage moved.
+
+### 2026-12-27: Phase 5 — the MCP server: own process, Streamable HTTP, bearer tokens only (draft)
+- **Decision:** `python -m hireops.mcp_ats` serves `MCPServer("hireops-ats")` over Streamable HTTP
+  at `127.0.0.1:8001/mcp` (uvicorn), separate from the API. No stdio: the SDK enforces no auth
+  there, and every tool refuses to run without a verified caller (tested through the in-memory
+  client). Tools take typed arguments (UUIDs, `Literal` stages, `Annotated`/`Field` bounds, the
+  nested `ScorecardIn` model), return Pydantic models (structured output with an
+  `outputSchema`), and carry `ToolAnnotations` (reads `read_only_hint`; writes
+  `idempotent_hint`, `update_stage` `destructive_hint`). A refused call is a `ToolError` whose
+  text starts with the reason code. `TransportSecuritySettings` allows only `MCP_ALLOWED_HOSTS`
+  (other Host headers get 421).
+- **Auth:** `McpTokenVerifier` accepts HS256 JWTs with `aud` = `MCP_RESOURCE_URL`, scope `ats`,
+  and either a user id signed with JWT_SECRET (user reloaded per request; inactive or deleted →
+  401) or `agent:<name>` signed with MCP_AGENT_SECRET (must differ from JWT_SECRET; agent acts for
+  the single MVP agency). `AuthSettings(required_scopes=["ats"], validate_token_resource=True)`
+  gives the SDK's 401 with `WWW-Authenticate` and resource metadata, and 403 for a missing scope.
+  Phase 4 session tokens have no `aud` and are refused here; MCP tokens are refused as session
+  cookies (PyJWT rejects an unexpected `aud`). 14 bad-token cases are tested; removing the
+  audience check or the deactivation check makes tests fail (checked).
+- **Found while testing:** the SDK ignores unknown top-level tool arguments (no setting to forbid
+  them); nested models still forbid unknown fields. Accepted: the approval check binds the
+  arguments that matter.
+- **Why:** a separate process keeps MCP routes, auth and lifespan out of the API and its
+  route-protection test; audience-bound short-lived tokens are what the MCP authorization spec
+  asks of a resource server.
+- **Alternatives:** mount in the FastAPI app (metadata path at the root, FastAPI dependencies
+  don't run inside the mount); stdio (no auth); per-user API keys (long-lived, need revocation).
+- **Trade-off:** no OAuth authorization server: the published metadata names the API as issuer,
+  but clients that need OAuth discovery (dynamic registration, authorization code flow) can't
+  connect; only clients that send a static bearer header can (our agent, MCP Inspector). A user
+  MCP token stays valid until it expires (60 minutes) unless the user is deactivated.
+
+### 2026-12-27: Phase 5 — issuing MCP tokens (draft)
+- **Decision:** `POST /auth/mcp-token` (any logged-in recruiter or admin; session + CSRF) returns
+  a bearer token for the MCP server only: `aud` = `MCP_RESOURCE_URL`, scope `ats`, 60 minutes
+  (`MCP_USER_TOKEN_TTL_MINUTES`, at most 8 hours), `Cache-Control: no-store`. Its issue is audited
+  (`auth.mcp_token_issued`: user, `jti`, audience, expiry; never the token). The agent mints its
+  own 5-minute token with `mint_agent_token(settings, "agent:<name>")`, signed with
+  MCP_AGENT_SECRET. Settings refuse an agent secret under 32 characters or equal to JWT_SECRET.
+- **Why:** reuses the Phase 4 session and signing key for people, with a separate audience so the
+  two token kinds can't stand in for each other; a short lifetime replaces a revocation list.
+- **Alternatives:** a deny-list for MCP tokens (a Redis lookup per MCP request); long-lived API
+  keys stored hashed (a table and a revocation UI).
+- **Trade-off:** logging out doesn't end an issued MCP token; deactivating the user does, at once.
+
+### 2026-12-27: Phase 5 — the agent writes to the ATS only through MCP, after a Slack approval (draft)
+- **Decision:** a separate checkpointed graph `ats_write`, one thread per approval
+  (`ats_write:<approval id>`): `load_context → await_approval (interrupt) → write_ats →
+  record_result`. `propose()` creates the pending `ats_write` approval for one exact tool call
+  (one pending write per application), starts the thread and posts the proposal to Slack, showing
+  every value that will be written (full note, every scorecard item, the stage change). The Slack
+  callback is shared with call approvals (same buttons, linked-user check, row lock); only the
+  re-rendered message depends on the action. The `approval.resume` worker routes by action; its
+  startup catch-up also resumes decided `ats_write` approvals without an `ats_write.finished`
+  entry. `write_ats` calls the MCP tool with the approval id through the SDK client
+  (`agent/ats_client.py`, a 5-minute agent token per call). A server refusal (reason code) is
+  permanent and recorded (`outcome: refused`); anything else (server down, timeout) raises, the
+  thread keeps its place, and the next resume continues from `write_ats`.
+- **Why:** the approval comes before the MCP call (SPEC §2), the server checks it again, and a
+  crash anywhere is safe: a repeated MCP call for the same approval is a replay, never a second
+  write (tested by calling MCP first and then resuming).
+- **Checked:** routing a rejected write to `write_ats` anyway makes the rejection test fail, and
+  the MCP server still refuses that write (`approval_rejected`): two independent layers. A
+  static test allows exactly one approval-status assignment in production code, in the Slack
+  callback.
+- **Alternatives:** extend `screening_pipeline` (changes the shape of a graph while threads
+  wait; Phase 7 sits between); write directly from the worker without MCP (SPEC requires MCP).
+- **Trade-off:** the worker needs the MCP server running to apply approved writes; until it is,
+  the write waits (catch-up on the next start). The Slack message shows the decision, not
+  whether the write later succeeded; `get_application` and the audit log show that.
+
+### 2026-12-27: Phase 5 — a development-only trigger for ATS writes (draft)
+- **Decision:** `python -m hireops.cli.ats propose --application <id> --tool <tool> --args
+  file.json` validates the arguments with the tool's own model, creates the pending `ats_write`
+  approval, starts its thread and posts the proposal to Slack (actor `cli:ats`). If the post
+  fails, the approval stays pending and the error names it; `repost --approval <id>` sends it
+  (once). Refused when `ENVIRONMENT=production`; synthetic data only.
+- **Why:** scorecards come from call transcripts (Phase 7c). Without a trigger the approve →
+  MCP write path could only be shown in automated tests, not live with real Slack and Inspector.
+- **Alternatives:** tests only (no live demonstration); a recruiter-facing API endpoint for
+  proposals (not in SPEC).
+- **Trade-off:** one more command to retire or keep as a dev tool once Phase 7c proposes
+  scorecards itself.
+
+### 2026-12-27: Phase 5 — testing with MCP Inspector (draft)
+- **Decision:** `docs/MCP_SETUP.md` runs the whole path by hand: an MCP token from
+  `POST /auth/mcp-token`, Inspector 2.21.0 (pinned) in CLI mode with
+  `--header "Authorization: Bearer …"` for reads, a refused write, a replay and an
+  `arguments_differ` refusal; proposals via the dev CLI, approved or rejected in Slack; the audit
+  trail; the Inspector web UI with the same header. Rehearsed against a throwaway local server
+  (temporary agent secret, read-only calls): `tools/list` shows the five tools, `list_jobs`
+  returns structured results, and without a token the Inspector attempts OAuth and stops
+  (expected: the server has no authorization server). The Inspector created only an empty
+  `~/.mcp-inspector/storage` folder; the token is never saved to its catalog, where headers are
+  stored as plain text.
+- **Why:** SPEC §5's Phase 5 criterion is "tested with MCP Inspector and from the agent"; the
+  automated HTTP tests cover the same calls on every PR, and the manual run shows them with a
+  real client, real Slack and the real worker.
+- **Trade-off:** the token sits on the Inspector's command line (visible in the local process
+  list) for up to 60 minutes; acceptable on a developer machine, documented in the guide.
+
+### 2026-12-27: Phase 5 manual run — refused Slack clicks are logged and audited
+- **Found:** during the manual run, an "Approve write" click returned 200 (ngrok) but recorded
+  nothing: the approval stayed pending and no audit entry mentioned the click. The callback
+  answers 200 for every handled click; two branches refused without a decision, and the
+  "not found in this message" branch wrote neither a log line nor an audit entry. A first theory
+  (an orphaned older copy of the message) was ruled out: the first post failed with
+  `invalid_auth`, so only the reposted copy exists.
+- **Decision:** every refused click writes `approval.click_refused` (and a warning log line)
+  with the reason (`user_not_linked`, `button_value_invalid`, `approval_not_found`,
+  `other_agency`, `other_channel`, `other_message`), the clicked channel and message ts, the
+  ones stored on the approval, and the approval's action and status. Another agency's approval
+  is not echoed. Actor: the linked user, or `slack:<member id>` when the clicker isn't linked.
+- **Also verified:** a click on the message an `ats_write` approval points to (as `repost`
+  leaves it) is decided and queued; a listener crash is not reported to Slack as 200.
+- **Trade-off:** clicks by anyone in the channel can add audit rows; acceptable for one agency's
+  private approvals channel.

@@ -9,9 +9,16 @@
   carries no role or agency: the API reads those, and `is_active`, from the database on every
   request, so a role change or deactivation applies at once.
 - CSRF: a random token for the double-submit cookie, compared in constant time.
+- MCP tokens (Phase 5): bearer JWTs for the MCP ATS server only. `aud` is the MCP server's URL
+  (session tokens have no `aud`, and PyJWT refuses a token with an `aud` it wasn't told to
+  expect, so neither kind works in place of the other). A user token is signed with
+  JWT_SECRET and names the user (`sub` = user id); an agent token is signed with the separate
+  MCP_AGENT_SECRET and names the agent (`sub` = `agent:<name>`), so a process that can mint
+  agent tokens still can't mint recruiter sessions.
 """
 
 import hmac
+import re
 import secrets
 import uuid
 from dataclasses import dataclass
@@ -91,6 +98,63 @@ def decode_session_token(token: str, *, secret: str) -> SessionClaims:
         return SessionClaims(
             user_id=uuid.UUID(payload["sub"]),
             jti=str(payload["jti"]),
+            expires_at=datetime.fromtimestamp(payload["exp"], UTC),
+        )
+    except (jwt.InvalidTokenError, ValueError, TypeError) as exc:
+        raise InvalidTokenError(str(exc)) from exc
+
+
+MCP_SCOPE = "ats"
+MCP_REQUIRED_CLAIMS = ["sub", "aud", "iat", "exp", "jti", "scope"]
+AGENT_SUBJECT = re.compile(r"^agent:[a-z][a-z0-9_]{1,63}$")
+
+
+@dataclass(frozen=True)
+class McpClaims:
+    subject: str  # a user id (user tokens) or `agent:<name>` (agent tokens)
+    jti: str
+    scopes: tuple[str, ...]
+    audience: str
+    expires_at: datetime
+
+
+def create_mcp_token(
+    subject: str,
+    *,
+    secret: str,
+    audience: str,
+    ttl: timedelta,
+    now: datetime | None = None,
+) -> tuple[str, McpClaims]:
+    issued_at = (now or datetime.now(UTC)).replace(microsecond=0)
+    claims = McpClaims(subject, secrets.token_urlsafe(16), (MCP_SCOPE,), audience, issued_at + ttl)
+    payload = {
+        "sub": subject,
+        "aud": audience,
+        "iat": issued_at,
+        "exp": claims.expires_at,
+        "jti": claims.jti,
+        "scope": " ".join(claims.scopes),
+    }
+    return jwt.encode(payload, secret, algorithm=ALGORITHM), claims
+
+
+def decode_mcp_token(token: str, *, secret: str, audience: str) -> McpClaims:
+    try:
+        payload = jwt.decode(
+            token,
+            secret,
+            algorithms=[ALGORITHM],
+            audience=audience,
+            options={"require": MCP_REQUIRED_CLAIMS},
+        )
+        if not isinstance(payload["scope"], str) or not isinstance(payload["sub"], str):
+            raise ValueError("scope and sub must be strings")
+        return McpClaims(
+            subject=payload["sub"],
+            jti=str(payload["jti"]),
+            scopes=tuple(payload["scope"].split()),
+            audience=audience,
             expires_at=datetime.fromtimestamp(payload["exp"], UTC),
         )
     except (jwt.InvalidTokenError, ValueError, TypeError) as exc:

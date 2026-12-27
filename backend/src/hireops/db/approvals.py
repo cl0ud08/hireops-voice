@@ -1,4 +1,4 @@
-"""Queries shared by the shortlist endpoint and the Slack callback."""
+"""Queries shared by the shortlist endpoint, ATS write proposals and the Slack callback."""
 
 import uuid
 from collections.abc import Sequence
@@ -6,8 +6,8 @@ from collections.abc import Sequence
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from hireops.db.models import Application, Approval, Candidate, User
-from hireops.integrations.slack import ShortlistEntry
+from hireops.db.models import Application, Approval, ApprovalAction, Candidate, Job, User
+from hireops.integrations.slack import AtsWriteEntry, ShortlistEntry
 
 
 async def decider_refs(session: AsyncSession, decided_by: set[str]) -> dict[str, str]:
@@ -62,3 +62,32 @@ async def shortlist_entries(
         )
         for approval, application, candidate in rows
     ]
+
+
+async def ats_write_entry(session: AsyncSession, approval_id: uuid.UUID) -> AtsWriteEntry | None:
+    """The proposed ATS write behind an `ats_write` approval, for its Slack message."""
+    row = (
+        await session.execute(
+            select(Approval, Application, Candidate, Job.title)
+            .join(Application, Application.id == Approval.application_id)
+            .join(Candidate, Candidate.id == Application.candidate_id)
+            .join(Job, Job.id == Application.job_id)
+            .where(Approval.id == approval_id, Approval.action == ApprovalAction.ATS_WRITE)
+        )
+    ).one_or_none()
+    if row is None:
+        return None
+    approval, application, candidate, job_title = row
+    refs = await decider_refs(session, {approval.decided_by} if approval.decided_by else set())
+    payload = approval.payload or {}
+    return AtsWriteEntry(
+        approval_id=str(approval.id),
+        application_id=str(application.id),
+        tool=payload.get("tool", ""),
+        arguments=payload.get("arguments", {}),
+        candidate_name=candidate.name or "Unnamed candidate",
+        job_title=job_title,
+        current_stage=application.stage,
+        status=approval.status,
+        decided_by=refs.get(approval.decided_by) if approval.decided_by else None,
+    )

@@ -149,7 +149,7 @@ it, the second one as a no-op).
 | Shortlist returns 409 | Another shortlist for the same job is being posted (Redis lock, 60 s). |
 | Clicking shows an error triangle in Slack | Slack could not reach the request URL: ngrok not running, wrong domain in the manifest, or the API is down. |
 | ngrok shows `POST /slack/events 401` | Signature check failed: wrong `SLACK_SIGNING_SECRET`, or the laptop clock is more than 5 minutes off. |
-| "You are not allowed to approve or reject calls." | Your Slack member id is not linked to an active HireOps user (`GET /users` as an admin shows the links). |
+| "You are not allowed to approve or reject this." | Your Slack member id is not linked to an active HireOps user (`GET /users` as an admin shows the links). |
 | Shortlist returns 401 / 403 | Not logged in or the session expired (8 hours): log in again. 403: the `X-CSRF-Token` header is missing or doesn't match the cookie. |
 | Login returns 429 | 5 failed logins for that email within 15 minutes; wait for `Retry-After` seconds. |
 | Buttons change but the stage stays `awaiting_call_approval` | The worker is not running; start it (its catch-up applies the decision). |

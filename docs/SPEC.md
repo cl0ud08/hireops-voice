@@ -50,11 +50,17 @@ subscriptions and billing are out of scope.
 - `applications` (id, agency_id, job_id, candidate_id, stage, score float, rationale jsonb, created_at, updated_at)
   - `stage` stored as text with a check constraint (easier to evolve than a Postgres enum).
     Phase 1–2 stages: `received`, `parsed`, `parse_failed`, `scored`, `score_failed`.
-    Phase 3 stages: `awaiting_call_approval`, `call_approved`, `call_rejected`
+    Phase 3 stages: `awaiting_call_approval`, `call_approved`, `call_rejected`.
+    Phase 5 stages (amended 2026-12-27): `screened` (scorecard written; `add_scorecard` moves
+    `call_approved` → `screened`) and `not_selected` (recruiter's final no, via `update_stage`
+    from `call_approved` or `screened` only)
   - `rationale` holds per-requirement verdicts with validated verbatim evidence quotes
 - `approvals` (id, agency_id, application_id, action, status, requested_at, decided_by, decided_at, slack_channel, slack_ts)
-  - `action` and `status` are text with check constraints: action `call` (Phase 3; later phases add
-    `ats_write`, `booking`, `message`), status `pending` | `approved` | `rejected`
+  - `action` and `status` are text with check constraints: action `call` (Phase 3), `ats_write`
+    (Phase 5; later phases add `booking`, `message`), status `pending` | `approved` | `rejected`
+  - `payload`, `executed_at`, `result` (amended 2026-12-27): an `ats_write` approval authorizes
+    exactly one MCP write tool call; `payload` holds the tool and its arguments, and the call must
+    match them. `executed_at` + `result` are set when it runs, so it is never used twice
   - at most one pending approval per (application, action) (partial unique index); `decided_by` and
     `decided_at` are both set exactly when the status is not `pending`
   - `decided_by` is `user:<user id>` (amended 2026-12-18; decisions made before Phase 4 keep
@@ -65,7 +71,12 @@ subscriptions and billing are out of scope.
 - `calls` (id, agency_id, application_id, provider, status, started_at, ended_at, transcript jsonb,
   turn_latencies_ms int[], cost_inr numeric, recording_enabled bool default false, recording_url,
   consent_status, consent_at, consent_method)
-- `scorecards` (id, agency_id, application_id, items jsonb, overall, recommendation, created_at)
+- `scorecards` (id, agency_id, application_id, items jsonb, overall, recommendation, created_by,
+  approval_id, created_at)
+  - one per application; `items` = [{criterion, rating 1–5, evidence}], `overall` 1–5,
+    `recommendation` `advance` | `hold` | `reject` (amended 2026-12-27)
+- `notes` (id, agency_id, application_id, body ≤ 2,000 chars, created_by, approval_id, created_at)
+  (added 2026-12-27 for the MCP `add_note` tool)
 - `interviews` (id, agency_id, application_id, gcal_event_id, start_at, whatsapp_status)
 - `audit_log` (id, agency_id, actor, action, payload jsonb, created_at)
 
@@ -112,9 +123,19 @@ vectors (the `embedding_model` column records which model produced each).
     → notify_whatsapp`. Each `request_approval` creates the approval and waits in `interrupt()`;
     the Slack callback records the decision and the `approval.resume` worker resumes the thread.
     Phase 3 ends the thread after the call decision; Phase 7b adds `place_call`.
+  - ATS writes (amended 2026-12-27, Phase 5): a separate graph `ats_write`, one checkpointed thread
+    per approval (thread id `ats_write:<approval id>`): `load_context → await_approval (interrupt)
+    → write_ats (MCP) → record_result`. Phase 7c's `build_scorecard` starts these threads; in
+    Phase 5 a development-only CLI (refused in production) proposes the write.
   - Postgres checkpointer so runs survive restarts.
 - **MCP ATS server:** tools `list_jobs`, `get_application`, `update_stage`, `add_scorecard`, `add_note`.
   The "ATS" is the HireOps database exposed through MCP. Typed inputs, validation, audit logging.
+  (Amended 2026-12-27:) built with the official `mcp` SDK's `MCPServer` (the 2.x name of FastMCP),
+  as its own process serving Streamable HTTP. Every write tool requires an approved, unused
+  `ats_write` approval for the same application, tool and arguments, enforced by the server for
+  every caller. Clients send short-lived bearer JWTs issued for the MCP server only: recruiters
+  get one from `POST /auth/mcp-token`; the agent signs its own with a separate secret.
+  `get_application` never returns candidate email, phone or resume text.
 - **Voice bot (Pipecat):** WebRTC transport in dev, Exotel for phone → VAD → STT → LLM → TTS.
   Per-turn latency logged. Consent prompt before any recording. Hinglish mode via config.
 - **Auth & authorization:** one agency, multiple recruiter accounts with roles. Dashboard, approval
@@ -184,7 +205,8 @@ Acceptance criteria:
 - ✅ Unauthenticated and wrong-role requests rejected (tested)
 
 **Phase 5 — MCP ATS server**
-- Table: `scorecards`. FastMCP server with the 5 tools; agent consumes via MCP; writes gated by approval
+- Table: `scorecards` (and `notes`). MCPServer (formerly FastMCP) with the 5 tools; agent consumes
+  via MCP; writes gated by approval
 - ✅ Tested with MCP Inspector and from the agent; every write audit-logged
 
 **Phase 6 — Dashboard**

@@ -1,4 +1,5 @@
-"""ORM models (SPEC §3): agencies, users, jobs, candidates, applications, audit_log, approvals.
+"""ORM models (SPEC §3): agencies, users, jobs, candidates, applications, audit_log, approvals,
+scorecards, notes.
 
 Every domain table carries `agency_id` (tenant-ready). The MVP runs a single agency,
 seeded by migration 0002 with DEFAULT_AGENCY_ID; every user (Phase 4) belongs to it.
@@ -44,6 +45,8 @@ class ApplicationStage(StrEnum):
     AWAITING_CALL_APPROVAL = "awaiting_call_approval"
     CALL_APPROVED = "call_approved"
     CALL_REJECTED = "call_rejected"
+    SCREENED = "screened"  # a scorecard was written to the ATS (Phase 5)
+    NOT_SELECTED = "not_selected"  # the recruiter's final no, set through update_stage (Phase 5)
 
 
 class UserRole(StrEnum):
@@ -53,6 +56,13 @@ class UserRole(StrEnum):
 
 class ApprovalAction(StrEnum):
     CALL = "call"  # the outbound screening call (SPEC §2 step 5)
+    ATS_WRITE = "ats_write"  # one MCP ATS write tool call, bound to its arguments (Phase 5)
+
+
+class ScorecardRecommendation(StrEnum):
+    ADVANCE = "advance"
+    HOLD = "hold"
+    REJECT = "reject"
 
 
 class ApprovalStatus(StrEnum):
@@ -209,7 +219,12 @@ class Approval(Base):
     """A recruiter decision on one external side effect (SPEC §2: no auto-approve).
 
     At most one pending approval per application and action. Decided rows record who
-    (`slack:<user id>` until Phase 4) and when; the check constraint keeps the two together.
+    (`user:<uuid>`; `slack:<member id>` before Phase 4) and when; the check constraint keeps the
+    two together.
+
+    An `ats_write` approval authorizes exactly one MCP write tool call: `payload` holds the tool
+    name and its arguments, and the call must match them. `executed_at` and `result` are set
+    together when the approved call runs; an approval is never used twice (Phase 5).
     """
 
     __tablename__ = "approvals"
@@ -220,6 +235,14 @@ class Approval(Base):
             "(status = 'pending' AND decided_by IS NULL AND decided_at IS NULL)"
             " OR (status <> 'pending' AND decided_by IS NOT NULL AND decided_at IS NOT NULL)",
             name="decision_complete",
+        ),
+        CheckConstraint(
+            "(action = 'ats_write') = (payload IS NOT NULL)", name="payload_for_ats_write"
+        ),
+        CheckConstraint(
+            "(executed_at IS NULL AND result IS NULL)"
+            " OR (executed_at IS NOT NULL AND result IS NOT NULL AND status = 'approved')",
+            name="execution_complete",
         ),
         Index(
             "uq_approvals_one_pending",
@@ -244,3 +267,64 @@ class Approval(Base):
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     slack_channel: Mapped[str | None] = mapped_column(Text)
     slack_ts: Mapped[str | None] = mapped_column(Text)
+    payload: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    executed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+
+
+class Scorecard(Base):
+    """The screening scorecard written to the ATS through MCP (Phase 5): one per application.
+
+    `items` is a list of {criterion, rating 1-5, evidence}; `approval_id` is the approved
+    `ats_write` approval the write used, `created_by` the MCP principal (actor string).
+    """
+
+    __tablename__ = "scorecards"
+    __table_args__ = (
+        UniqueConstraint("application_id"),
+        UniqueConstraint("approval_id"),
+        CheckConstraint("overall >= 1 AND overall <= 5", name="overall_range"),
+        CheckConstraint(
+            _in("recommendation", ScorecardRecommendation), name="recommendation_valid"
+        ),
+        CheckConstraint("jsonb_typeof(items) = 'array'", name="items_array"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    agency_id: Mapped[uuid.UUID] = _agency_fk()
+    application_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("applications.id"), nullable=False
+    )
+    items: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+    overall: Mapped[float] = mapped_column(Float, nullable=False)
+    recommendation: Mapped[str] = mapped_column(Text, nullable=False)
+    created_by: Mapped[str] = mapped_column(Text, nullable=False)
+    approval_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("approvals.id"), nullable=False
+    )
+    created_at: Mapped[datetime] = _created_at()
+
+
+NOTE_MAX_LENGTH = 2000
+
+
+class Note(Base):
+    """A note on an application, written through MCP after approval (Phase 5)."""
+
+    __tablename__ = "notes"
+    __table_args__ = (
+        UniqueConstraint("approval_id"),
+        CheckConstraint(f"char_length(body) BETWEEN 1 AND {NOTE_MAX_LENGTH}", name="body_length"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    agency_id: Mapped[uuid.UUID] = _agency_fk()
+    application_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("applications.id"), nullable=False, index=True
+    )
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    created_by: Mapped[str] = mapped_column(Text, nullable=False)
+    approval_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("approvals.id"), nullable=False
+    )
+    created_at: Mapped[datetime] = _created_at()

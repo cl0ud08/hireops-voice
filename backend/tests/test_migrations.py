@@ -17,6 +17,7 @@ from hireops.core.config import Settings
 from hireops.db.models import DEFAULT_AGENCY_ID
 
 DOMAIN_TABLES = {"agencies", "jobs", "candidates", "applications", "audit_log"}
+PHASE_5_TABLES = {"approvals", "users", "scorecards", "notes"}
 CHECKPOINT_TABLES = {
     "checkpoints",
     "checkpoint_blobs",
@@ -120,10 +121,29 @@ def test_upgrade_head_then_downgrade_base(test_settings: Settings) -> None:
     )
 
     # 0005: users.
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, "0005")
     assert _current_revision(db) == "0005"
     assert _tables(db) == DOMAIN_TABLES | {"approvals", "users"} | CHECKPOINT_TABLES
     _user(db)
+
+    # 0006: scorecards, notes, ats_write approvals, the screened stages.
+    command.upgrade(cfg, "head")
+    assert _current_revision(db) == "0006"
+    assert _tables(db) == DOMAIN_TABLES | PHASE_5_TABLES | CHECKPOINT_TABLES
+    assert "'screened'" in _stage_check(db) and "'not_selected'" in _stage_check(db)
+    assert {"payload", "executed_at", "result"} <= _columns(db, "approvals")
+    screened = _insert_application(db, stage="screened")
+    ats_approval = _ats_approval(db, screened, status="approved")
+    _scorecard(db, screened, ats_approval)
+    _note(db, screened, _ats_approval(db, screened, status="approved"))
+
+    # 0006 down: Phase 5 rows are gone, screened goes back to call_approved, call approvals stay.
+    command.downgrade(cfg, "0005")
+    assert _tables(db) == DOMAIN_TABLES | {"approvals", "users"} | CHECKPOINT_TABLES
+    assert db.fetchval("SELECT stage FROM applications WHERE id = $1", screened) == "call_approved"
+    assert db.fetchval("SELECT count(*) FROM approvals") == 1
+    assert not {"payload", "executed_at", "result"} & _columns(db, "approvals")
+    assert "'screened'" not in _stage_check(db)
 
     # 0005 down: users are gone, approvals stay.
     command.downgrade(cfg, "0004")
@@ -132,13 +152,13 @@ def test_upgrade_head_then_downgrade_base(test_settings: Settings) -> None:
 
     # 0004 down: approval stages fall back to `scored`; approvals and checkpoints are gone.
     command.downgrade(cfg, "0003")
-    assert db.fetchval("SELECT stage FROM applications") == "scored"
+    assert {r["stage"] for r in db.fetch("SELECT stage FROM applications")} == {"scored"}
     assert "'call_approved'" not in _stage_check(db)
     assert _tables(db) == DOMAIN_TABLES
 
     # 0003 down: scored rows fall back to `parsed`, so the old constraint holds.
     command.downgrade(cfg, "0002")
-    assert db.fetchval("SELECT stage FROM applications") == "parsed"
+    assert {r["stage"] for r in db.fetch("SELECT stage FROM applications")} == {"parsed"}
     assert "'scored'" not in _stage_check(db)
     assert not {"requirements", "requirements_model"} & _columns(db, "jobs")
 
@@ -152,7 +172,7 @@ def test_upgrade_head_then_downgrade_base(test_settings: Settings) -> None:
     assert not _vector_installed(db)
 
     command.upgrade(cfg, "head")  # round trip; leave at head for other tests
-    assert _current_revision(db) == "0005"
+    assert _current_revision(db) == "0006"
 
 
 def test_seeded_agency_matches_code_constant(db: Db) -> None:
@@ -284,3 +304,127 @@ def test_email_and_slack_user_id_are_unique(db: Db) -> None:
         _user(db, "asha@example.com")
     with pytest.raises(asyncpg.UniqueViolationError, match="uq_users_slack_user_id"):
         _user(db, "kiran@example.com", slack="U0ASHA")
+
+
+# --- Phase 5: ats_write approvals, scorecards, notes ------------------------------------------
+
+ATS_PAYLOAD = '{"tool": "add_note", "arguments": {"body": "x"}}'
+
+
+def _ats_approval(db: Db, application: str, *, status: str = "approved", **overrides) -> str:
+    values = {
+        "action": "ats_write",
+        "payload": ATS_PAYLOAD,
+        "executed_at": None,
+        "result": None,
+    } | overrides
+    decided = status != "pending"
+    return db.fetchval(
+        "INSERT INTO approvals (agency_id, application_id, action, status, decided_by,"
+        " decided_at, payload, executed_at, result)"
+        " VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9::jsonb) RETURNING id::text",
+        str(DEFAULT_AGENCY_ID),
+        application,
+        values["action"],
+        status,
+        "user:x" if decided else None,
+        datetime.now(UTC) if decided else None,
+        values["payload"],
+        values["executed_at"],
+        values["result"],
+    )
+
+
+def _scorecard(db: Db, application: str, approval: str, **overrides) -> None:
+    values = {"items": "[]", "overall": 4.0, "recommendation": "advance"} | overrides
+    db.execute(
+        "INSERT INTO scorecards (agency_id, application_id, items, overall, recommendation,"
+        " created_by, approval_id) VALUES ($1, $2, $3::jsonb, $4, $5, 'agent:test', $6)",
+        str(DEFAULT_AGENCY_ID),
+        application,
+        values["items"],
+        values["overall"],
+        values["recommendation"],
+        approval,
+    )
+
+
+def _note(db: Db, application: str, approval: str, body: str = "Strong on SQL.") -> None:
+    db.execute(
+        "INSERT INTO notes (agency_id, application_id, body, created_by, approval_id)"
+        " VALUES ($1, $2, $3, 'agent:test', $4)",
+        str(DEFAULT_AGENCY_ID),
+        application,
+        body,
+        approval,
+    )
+
+
+@pytest.mark.parametrize(
+    ("status", "overrides", "constraint"),
+    [
+        ("approved", {"payload": None}, "ck_approvals_payload_for_ats_write"),
+        ("approved", {"action": "call"}, "ck_approvals_payload_for_ats_write"),  # call + payload
+        ("approved", {"executed_at": datetime.now(UTC)}, "ck_approvals_execution_complete"),
+        ("approved", {"result": "{}"}, "ck_approvals_execution_complete"),
+        (
+            "rejected",
+            {"executed_at": datetime.now(UTC), "result": "{}"},
+            "ck_approvals_execution_complete",
+        ),
+    ],
+)
+def test_ats_write_approval_constraints(
+    db: Db, status: str, overrides: dict, constraint: str
+) -> None:
+    application = _insert_application(db, stage="call_approved")
+
+    with pytest.raises(asyncpg.CheckViolationError, match=constraint):
+        _ats_approval(db, application, status=status, **overrides)
+
+
+def test_executed_ats_write_approval_is_accepted(db: Db) -> None:
+    application = _insert_application(db, stage="call_approved")
+
+    _ats_approval(db, application, executed_at=datetime.now(UTC), result='{"ok": true}')
+
+    assert db.fetchval("SELECT count(*) FROM approvals WHERE executed_at IS NOT NULL") == 1
+
+
+@pytest.mark.parametrize(
+    ("overrides", "constraint"),
+    [
+        ({"overall": 0.5}, "ck_scorecards_overall_range"),
+        ({"overall": 5.5}, "ck_scorecards_overall_range"),
+        ({"recommendation": "maybe"}, "ck_scorecards_recommendation_valid"),
+        ({"items": "{}"}, "ck_scorecards_items_array"),
+    ],
+)
+def test_scorecard_constraints(db: Db, overrides: dict, constraint: str) -> None:
+    application = _insert_application(db, stage="call_approved")
+
+    with pytest.raises(asyncpg.CheckViolationError, match=constraint):
+        _scorecard(db, application, _ats_approval(db, application), **overrides)
+
+
+def test_one_scorecard_per_application_and_one_write_per_approval(db: Db) -> None:
+    application = _insert_application(db, stage="call_approved")
+    approval = _ats_approval(db, application)
+    _scorecard(db, application, approval)
+
+    with pytest.raises(asyncpg.UniqueViolationError, match="uq_scorecards_application_id"):
+        _scorecard(db, application, _ats_approval(db, application))
+    other = _insert_application(db, stage="call_approved")
+    with pytest.raises(asyncpg.UniqueViolationError, match="uq_scorecards_approval_id"):
+        _scorecard(db, other, approval)
+    _note(db, application, approval)  # notes keep their own uniqueness
+    with pytest.raises(asyncpg.UniqueViolationError, match="uq_notes_approval_id"):
+        _note(db, application, approval)
+
+
+@pytest.mark.parametrize("body", ["", "x" * 2001])
+def test_note_body_length(db: Db, body: str) -> None:
+    application = _insert_application(db, stage="call_approved")
+
+    with pytest.raises(asyncpg.CheckViolationError, match="ck_notes_body_length"):
+        _note(db, application, _ats_approval(db, application), body)

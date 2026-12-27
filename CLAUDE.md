@@ -22,7 +22,7 @@ interview booking with WhatsApp confirmation. Built in three shippable slices (s
   Development: Gemini free tier (`gemini-3.5-flash-lite`, `gemini-embedding-001` at 1536 dims),
   synthetic data only; refused when `ENVIRONMENT=production`
 - Langfuse Cloud for tracing (configurable; not in Docker Compose)
-- MCP: official `mcp` Python SDK (FastMCP)
+- MCP: official `mcp` Python SDK 2.x, `MCPServer` (the 2.x name of FastMCP; `mcp.server.fastmcp` is gone)
 - Voice: Pipecat; telephony Exotel first, Twilio possible later
 - Slack (Bolt), Google Calendar, WhatsApp Cloud API
 - Next.js (App Router) + TypeScript + Tailwind in `web/`
@@ -52,7 +52,7 @@ characters: `python -c "import secrets; print(secrets.token_urlsafe(48))"`) and 
 - `uv run --project backend pre-commit run --all-files` (install hooks once: `... pre-commit install`)
 - `uv run --project backend fastapi dev backend/src/hireops/api/main.py` (public: `GET /health`,
   `POST /auth/login`, the Slack callback `POST /slack/events`. Recruiter or admin session:
-  `GET /auth/me`, `POST /auth/logout`, `POST /jobs`, `POST /jobs/{job_id}/applications` with a
+  `GET /auth/me`, `POST /auth/logout`, `POST /auth/mcp-token`, `POST /jobs`, `POST /jobs/{job_id}/applications` with a
   multipart PDF `file`, `POST /jobs/{job_id}/shortlist?k=5`. Admin only: `POST /users`,
   `GET /users`, `PATCH /users/{user_id}`. Slack setup: `docs/SLACK_SETUP.md`, then `ngrok http 8000`)
 - Login flow (Phase 4): `POST /auth/login` with `{"email", "password"}` sets the httpOnly
@@ -67,7 +67,8 @@ characters: `python -c "import secrets; print(secrets.token_urlsafe(48))"`) and 
 - `uv run --project backend python -m hireops.workers.application_score` (the `application.score`
   worker: scores each parsed application; the `resume.parse` worker queues them)
 - `uv run --project backend python -m hireops.workers.approval_resume` (the `approval.resume`
-  worker: resumes screening_pipeline threads after a Slack decision; catches up on startup)
+  worker: resumes screening_pipeline threads after a Slack decision, and `ats_write` threads, which
+  need the MCP server running; catches up on startup)
 - `uv run --project backend python backend/scripts/generate_synthetic_data.py --out data --seed 42`
   (30 resumes, 5 JDs, 4 bad files and `manifest.json` into git-ignored `data/`; deterministic)
 - `uv run --project backend python -m hireops.workers.resume_parse` (the `resume.parse` worker; needs
@@ -83,6 +84,18 @@ characters: `python -c "import secrets; print(secrets.token_urlsafe(48))"`) and 
 - `uv run --project backend python -m evals.run --suite scoring` (live Gemini free-tier eval of the
   labeled pairs; `--record` saves fixtures; `--replay` prints the report from fixtures; writes
   `evals/results/<date>-scoring-<model>.md/.json`; progress in `data/eval_scoring_state.json`)
+- `uv run --project backend python -m hireops.mcp_ats` (MCP ATS server, Phase 5: Streamable HTTP at
+  `http://127.0.0.1:8001/mcp`; needs `JWT_SECRET` and `MCP_AGENT_SECRET` in `.env`. Bearer token for a
+  recruiter: `POST /auth/mcp-token` with session cookie + `X-CSRF-Token`; valid 60 minutes, for the MCP
+  server only. Every write tool needs an approved `ats_write` approval for that exact call)
+- `uv run --project backend python -m hireops.cli.ats propose --application <id> --tool add_note|add_scorecard|update_stage --args <file.json>`
+  (development only, refused in production: proposes one ATS write, posts it to Slack; after a
+  recruiter approves, the `approval.resume` worker runs it through the MCP server. `repost
+  --approval <id>` re-sends a proposal whose Slack post failed. Full manual run with MCP Inspector:
+  `docs/MCP_SETUP.md`)
+- MCP Inspector (Node 22.23.4+): `npx -y @modelcontextprotocol/inspector@2.21.0 --cli http://127.0.0.1:8001/mcp
+  --transport http --header "Authorization: Bearer $MCP_TOKEN" --method tools/list` (token from
+  `POST /auth/mcp-token`; without one the Inspector attempts OAuth and stops)
 - `docker run --rm -v "$PWD":/repo:ro zricethezav/gitleaks:latest git /repo --log-opts="--all"`
   (secret scan of all history; `.gitleaks.toml` allowlists only fixture cache keys; expect no leaks)
 

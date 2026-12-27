@@ -1,4 +1,4 @@
-"""POST /auth/login, POST /auth/logout, GET /auth/me (Phase 4).
+"""POST /auth/login, POST /auth/logout, GET /auth/me (Phase 4), POST /auth/mcp-token (Phase 5).
 
 Login sets two cookies: the session JWT (`hireops_session`: HttpOnly, SameSite=Lax, Secure
 from AUTH_COOKIE_SECURE) and the CSRF token (`hireops_csrf`: readable by the page, same
@@ -9,6 +9,11 @@ work. Login attempts are counted per email in Redis, atomically, before the pass
 checked: after 5 failures within 15 minutes (counted from the first) the email gets 429 with
 Retry-After until the window ends; a successful login clears the count. Logout puts the
 token's `jti` on a Redis deny-list until the token would have expired.
+
+`POST /auth/mcp-token` gives a logged-in recruiter or admin a bearer token for the MCP ATS
+server only (audience MCP_RESOURCE_URL, scope `ats`, MCP_USER_TOKEN_TTL_MINUTES). It is shown
+once, never stored, and its issue is audited. It doesn't bypass anything: MCP writes still need
+an approved `ats_write` approval.
 """
 
 import asyncio
@@ -17,7 +22,7 @@ import logging
 import math
 import time
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Response
@@ -37,6 +42,8 @@ from hireops.api.deps import (
 from hireops.core.config import Settings
 from hireops.core.security import (
     MAX_PASSWORD_LENGTH,
+    MCP_SCOPE,
+    create_mcp_token,
     create_session_token,
     new_csrf_token,
     normalize_email,
@@ -67,6 +74,14 @@ class MeOut(BaseModel):
     email: str
     role: str
     slack_user_id: str | None
+
+
+class McpTokenOut(BaseModel):
+    access_token: str
+    token_type: str = "Bearer"
+    expires_at: datetime
+    resource: str  # the MCP server URL the token is valid for (its audience)
+    scope: str
 
 
 def email_digest(email: str) -> str:
@@ -201,4 +216,36 @@ async def logout(
 async def me(user: CurrentUserDep) -> MeOut:
     return MeOut(
         id=user.id, email=user.email, role=user.role.value, slack_user_id=user.slack_user_id
+    )
+
+
+@router.post("/mcp-token", response_model=McpTokenOut)
+async def mcp_token(
+    user: CurrentUserDep, response: Response, session: SessionDep, settings: SettingsDep
+) -> McpTokenOut:
+    token, claims = create_mcp_token(
+        str(user.id),
+        secret=settings.require_jwt_secret(),
+        audience=settings.mcp_resource_url,
+        ttl=timedelta(minutes=settings.mcp_user_token_ttl_minutes),
+    )
+    audit.record(
+        session,
+        agency_id=user.agency_id,
+        actor=user.actor,
+        action="auth.mcp_token_issued",
+        payload={
+            "user_id": str(user.id),
+            "jti": claims.jti,
+            "audience": claims.audience,
+            "expires_at": claims.expires_at.isoformat(),
+        },
+    )
+    await session.commit()
+    response.headers["Cache-Control"] = "no-store"
+    return McpTokenOut(
+        access_token=token,
+        expires_at=claims.expires_at,
+        resource=claims.audience,
+        scope=MCP_SCOPE,
     )
