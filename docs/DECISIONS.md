@@ -640,3 +640,16 @@ One entry per non-trivial choice. Rewrite in your own words over time: these are
 - **Trade-off:** the worker needs the MCP server running to apply approved writes; until it is,
   the write waits (catch-up on the next start). The Slack message shows the decision, not
   whether the write later succeeded; `get_application` and the audit log show that.
+
+### 2026-12-27: Phase 5 — a development-only trigger for ATS writes (draft)
+- **Decision:** `python -m hireops.cli.ats propose --application <id> --tool <tool> --args
+  file.json` validates the arguments with the tool's own model, creates the pending `ats_write`
+  approval, starts its thread and posts the proposal to Slack (actor `cli:ats`). If the post
+  fails, the approval stays pending and the error names it; `repost --approval <id>` sends it
+  (once). Refused when `ENVIRONMENT=production`; synthetic data only.
+- **Why:** scorecards come from call transcripts (Phase 7c). Without a trigger the approve →
+  MCP write path could only be shown in automated tests, not live with real Slack and Inspector.
+- **Alternatives:** tests only (no live demonstration); a recruiter-facing API endpoint for
+  proposals (not in SPEC).
+- **Trade-off:** one more command to retire or keep as a dev tool once Phase 7c proposes
+  scorecards itself.
