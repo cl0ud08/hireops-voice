@@ -22,7 +22,7 @@ interview booking with WhatsApp confirmation. Built in three shippable slices (s
   Development: Gemini free tier (`gemini-3.5-flash-lite`, `gemini-embedding-001` at 1536 dims),
   synthetic data only; refused when `ENVIRONMENT=production`
 - Langfuse Cloud for tracing (configurable; not in Docker Compose)
-- MCP: official `mcp` Python SDK (FastMCP)
+- MCP: official `mcp` Python SDK 2.x, `MCPServer` (the 2.x name of FastMCP; `mcp.server.fastmcp` is gone)
 - Voice: Pipecat; telephony Exotel first, Twilio possible later
 - Slack (Bolt), Google Calendar, WhatsApp Cloud API
 - Next.js (App Router) + TypeScript + Tailwind in `web/`

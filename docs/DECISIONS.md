@@ -520,3 +520,30 @@ One entry per non-trivial choice. Rewrite in your own words over time: these are
   self-service reset by email (outside SPEC).
 - **Trade-off:** sessions issued before the reset stay valid until they expire (8 hours); revoking
   them would need a per-user token version.
+
+### 2026-12-27: Phase 5 — `mcp` 2.x `MCPServer`, not FastMCP (draft)
+- **Decision:** `mcp>=2.4.1,<3`. In 2.x the SDK's FastMCP class is `MCPServer`
+  (`from mcp.server import MCPServer`); `mcp.server.fastmcp` was removed with no alias. SPEC,
+  CLAUDE.md and PROMPTS said "FastMCP": flagged and amended to "MCPServer (formerly FastMCP)".
+  Imports and signatures were checked against the installed 2.4.1, not only the docs.
+- **Why:** 1.x is maintenance-only; 2.x implements the 2026-07-28 protocol and still serves
+  older clients.
+- **Alternatives:** pin `mcp<2` to keep the FastMCP name (no new fixes).
+- **Trade-off:** most tutorials still show `FastMCP`; the SDK's own docs are the reference.
+
+### 2026-12-27: Phase 5 — schema: scorecards, notes, single-use `ats_write` approvals (draft)
+- **Decision (migration 0006):** `scorecards` (one per application; items as
+  [{criterion, rating 1–5, evidence}], overall 1–5, recommendation advance | hold | reject) and
+  `notes` (body 1–2,000 characters; not in SPEC before, amended). Both record `created_by` (the MCP
+  principal) and the `approval_id` their write used (unique). `approvals` gains action
+  `ats_write`, `payload` (the tool and its arguments; required exactly for `ats_write`), and
+  `executed_at` + `result`, set together and only on an approved row. New stages `screened` and
+  `not_selected`.
+- **Why:** the approval names the exact call it authorizes, so an approval for one note can't be
+  replayed for another write; the stored result lets an identical retry return the same answer.
+  Notes in `audit_log` would break its "ids only" rule.
+- **Alternatives:** a separate pending-writes table (one more join for the same data); note text
+  in the audit log.
+- **Trade-off:** the existing "one pending approval per application and action" index means one
+  pending ATS write per application at a time. Downgrade deletes Phase 5 rows and moves
+  `screened` / `not_selected` back to `call_approved` (the earlier stage of `not_selected` is lost).

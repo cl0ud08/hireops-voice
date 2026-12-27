@@ -57,7 +57,7 @@ endpoints, role checks, and audit entries for approvals and writes. Test rejecti
 and wrong-role requests.
 
 ### Phase 5: MCP ATS server
-Implement Phase 5. Add the scorecards table. Build mcp_ats/ with FastMCP exposing list_jobs, get_application,
+Implement Phase 5. Add the scorecards table. Build mcp_ats/ with the mcp SDK's MCPServer (formerly FastMCP) exposing list_jobs, get_application,
 update_stage, add_scorecard and add_note, with typed inputs, validation and audit logging. The agent calls
 it only after recruiter approval for writes. Show me how to test it with MCP Inspector.
 
