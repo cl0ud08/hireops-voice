@@ -100,6 +100,9 @@ characters: `python -c "import secrets; print(secrets.token_urlsafe(48))"`) and 
   Approval may be mocked only inside automated tests.
 - **Consent:** call recording is off by default and enabled only after recorded candidate consent.
 - Secrets only from environment via `core/config.py`. Never hardcode or commit secrets.
+- Never read, print, grep or scan the contents of `.env` or any other secrets file. Check such files
+  by name only (exists, git-ignored, untracked). Run secret scanners and other content tools with
+  `.env` excluded.
 - Only synthetic candidate data in `data/` and `evals/`. Never commit real resumes or recordings.
 - Provider interfaces only where agreed: LLM, embeddings, telephony. No other speculative abstractions.
 - Keep it an MVP: do not add features outside SPEC.md. If something seems missing, flag it.

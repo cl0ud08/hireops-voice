@@ -206,6 +206,9 @@ Acceptance criteria:
 - AWS (EC2 + Docker Compose, S3), HTTPS, secrets via environment, DB backups, Langfuse Cloud tracing
 - README (architecture diagram, eval table, trade-offs), `docs/REPORT.md`, 90-second demo video
 - Compliance review checklist completed
+- Rotate every secret before the repo goes public or is deployed (Slack bot token and signing
+  secret, ngrok token, LLM and embedding keys, `JWT_SECRET`, database and broker passwords)
+  (added 2026-12-27: development secrets were not rotated during Phase 4)
 
 ## 6. Open decisions (must be resolved before the named phase)
 - ~~**Before Phase 4:** auth method and role set~~ **Resolved 2026-12-18:** FastAPI-issued JWT in an

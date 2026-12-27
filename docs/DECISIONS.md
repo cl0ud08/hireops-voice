@@ -494,3 +494,16 @@ One entry per non-trivial choice. Rewrite in your own words over time: these are
 - gitleaks: a second allowlist entry covers one fake test secret (`test_config.py`) that was pushed
   on this branch, scoped to that file and that exact line; history scans report no leaks again.
   Both entries now match `gitleaks dir` paths (absolute) as well as `gitleaks git` ones.
+
+### 2026-12-27: Secrets handling — rotation deferred, secrets files off-limits to tools
+- **Decision:** development secrets are not rotated now; rotating every secret is a Phase 9
+  checklist item in SPEC, before the repo goes public or is deployed. CLAUDE.md now forbids reading,
+  printing, grepping or scanning `.env` or any secrets file; such files are checked by name only and
+  scanners run with `.env` excluded (the documented gitleaks command scans git history, which never
+  contains the git-ignored `.env`).
+- **Why:** the keys are development-only and the repo is private; keeping secret values out of tool
+  output keeps them out of logs and transcripts.
+- **Alternatives:** rotate now (churn with no exposure today); allow scanning `.env` to catch
+  mistakes (exposes the values to tool output).
+- **Trade-off:** a misplaced secret inside `.env` itself cannot be detected by tooling; rotation
+  before Phase 9 covers any earlier exposure.
