@@ -13,7 +13,7 @@ from fastapi import APIRouter, HTTPException, Request, UploadFile
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from hireops.api.deps import ANONYMOUS_ACTOR, AgencyDep, BrokerDep, SessionDep, SettingsDep
+from hireops.api.deps import BrokerDep, RecruiterDep, SessionDep, SettingsDep
 from hireops.core import storage
 from hireops.db import audit
 from hireops.db.models import Application, ApplicationStage, Candidate, Job
@@ -72,8 +72,9 @@ async def upload_application(
     session: SessionDep,
     settings: SettingsDep,
     broker: BrokerDep,
-    agency_id: AgencyDep,
+    user: RecruiterDep,
 ) -> ApplicationAccepted:
+    agency_id = user.agency_id
     limit = settings.max_upload_mb * 1024 * 1024
     _reject_oversized_request(request, limit)
 
@@ -94,7 +95,7 @@ async def upload_application(
         audit.record(
             session,
             agency_id=agency_id,
-            actor=ANONYMOUS_ACTOR,
+            actor=user.actor,
             action="application.received",
             payload={
                 "application_id": str(application.id),

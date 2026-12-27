@@ -14,5 +14,13 @@ useDefault = true
 description = "Fixture cache keys (SHA-256 prefixes) in recorded scoring fixtures"
 condition = "AND"
 regexTarget = "line"
-paths = ['''^evals/fixtures/scoring/[0-9a-f]{24}\.json$''']
+# (^|/): `gitleaks git` reports repo-relative paths, `gitleaks dir` absolute ones.
+paths = ['''(^|/)evals/fixtures/scoring/[0-9a-f]{24}\.json$''']
 regexes = ['''^\s*"key": "[0-9a-f]{24}",?\s*$''']
+
+[[allowlists]]
+description = "A fake JWT secret in a settings test (committed on the phase-4-auth branch)"
+condition = "AND"
+regexTarget = "line"
+paths = ['''(^|/)backend/tests/test_config\.py$''']
+regexes = ['''^\s*secret = "a-jwt-secret-that-is-long-enough-1234"\s*$''']

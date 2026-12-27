@@ -56,14 +56,16 @@ def seed_scored_application(
     )
 
 
-def decide(db: Db, approval_id: str, status: str, user: str = "U0APPROVER") -> None:
+def decide(
+    db: Db, approval_id: str, status: str, actor: str = "user:00000000-0000-4000-8000-00000000d00d"
+) -> None:
     """What the Slack callback records (tests of the graph alone use this directly)."""
     db.execute(
         "UPDATE approvals SET status = $2, decided_by = $3, decided_at = now()"
         " WHERE id = $1 AND status = 'pending'",
         approval_id,
         status,
-        f"slack:{user}",
+        actor,
     )
 
 

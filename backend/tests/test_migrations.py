@@ -103,7 +103,7 @@ def test_upgrade_head_then_downgrade_base(test_settings: Settings) -> None:
     assert "'scored'" in _stage_check(db) and "'score_failed'" in _stage_check(db)
 
     # 0004: approvals, the approval stages, and every LangGraph checkpoint migration.
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, "0004")
     assert _current_revision(db) == "0004"
     assert _tables(db) == DOMAIN_TABLES | {"approvals"} | CHECKPOINT_TABLES
     assert "'awaiting_call_approval'" in _stage_check(db)
@@ -118,6 +118,17 @@ def test_upgrade_head_then_downgrade_base(test_settings: Settings) -> None:
         str(DEFAULT_AGENCY_ID),
         application,
     )
+
+    # 0005: users.
+    command.upgrade(cfg, "head")
+    assert _current_revision(db) == "0005"
+    assert _tables(db) == DOMAIN_TABLES | {"approvals", "users"} | CHECKPOINT_TABLES
+    _user(db)
+
+    # 0005 down: users are gone, approvals stay.
+    command.downgrade(cfg, "0004")
+    assert _tables(db) == DOMAIN_TABLES | {"approvals"} | CHECKPOINT_TABLES
+    assert db.fetchval("SELECT count(*) FROM approvals") == 1
 
     # 0004 down: approval stages fall back to `scored`; approvals and checkpoints are gone.
     command.downgrade(cfg, "0003")
@@ -141,7 +152,7 @@ def test_upgrade_head_then_downgrade_base(test_settings: Settings) -> None:
     assert not _vector_installed(db)
 
     command.upgrade(cfg, "head")  # round trip; leave at head for other tests
-    assert _current_revision(db) == "0004"
+    assert _current_revision(db) == "0005"
 
 
 def test_seeded_agency_matches_code_constant(db: Db) -> None:
@@ -227,3 +238,49 @@ def test_only_one_pending_approval_per_application_and_action(db: Db) -> None:
     )
     _approval(db, application)
     assert db.fetchval("SELECT count(*) FROM approvals") == 2
+
+
+USER = (
+    "INSERT INTO users (agency_id, email, password_hash, role, slack_user_id)"
+    " VALUES ($1, $2, 'argon2-hash', $3, $4)"
+)
+
+
+def _user(
+    db: Db, email: str = "asha@example.com", role: str = "recruiter", slack: str | None = None
+) -> None:
+    db.execute(USER, str(DEFAULT_AGENCY_ID), email, role, slack)
+
+
+def test_user_defaults(db: Db) -> None:
+    _user(db)
+
+    row = db.fetchrow("SELECT is_active, slack_user_id, created_at FROM users")
+    assert row["is_active"] is True
+    assert row["slack_user_id"] is None
+    assert row["created_at"] is not None
+
+
+@pytest.mark.parametrize(
+    ("overrides", "error", "constraint"),
+    [
+        ({"role": "owner"}, asyncpg.CheckViolationError, "ck_users_role_valid"),
+        ({"email": "Asha@Example.com"}, asyncpg.CheckViolationError, "ck_users_email_lowercase"),
+        ({"slack": "u0lower"}, asyncpg.CheckViolationError, "ck_users_slack_user_id_format"),
+        ({"slack": "C0CHANNEL"}, asyncpg.CheckViolationError, "ck_users_slack_user_id_format"),
+    ],
+)
+def test_user_constraints(db: Db, overrides: dict, error: type, constraint: str) -> None:
+    with pytest.raises(error, match=constraint):
+        _user(db, **overrides)
+
+
+def test_email_and_slack_user_id_are_unique(db: Db) -> None:
+    _user(db, "asha@example.com", slack="U0ASHA")
+    _user(db, "ravi@example.com")  # several unlinked users are fine
+    _user(db, "meena@example.com")
+
+    with pytest.raises(asyncpg.UniqueViolationError, match="uq_users_email"):
+        _user(db, "asha@example.com")
+    with pytest.raises(asyncpg.UniqueViolationError, match="uq_users_slack_user_id"):
+        _user(db, "kiran@example.com", slack="U0ASHA")

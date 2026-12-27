@@ -1,12 +1,16 @@
-"""Upload generated resumes to a running API and wait until the worker has processed them.
+r"""Upload generated resumes to a running API and wait until the worker has processed them.
 
 Creates one job per generated JD (once per state file), uploads each resume to the job for its
 role, and records which candidate/application came from which manifest entry, so
 parse_accuracy_report.py can compare the results with the manifest. Needs the API and the
-resume.parse worker running against the same database as DATABASE_URL in .env.
+resume.parse worker running against the same database as DATABASE_URL in .env, and a
+recruiter or admin account (Phase 4): the password is read from HIREOPS_PASSWORD or, if that
+is unset, a hidden prompt.
 
-    uv run --project backend python backend/scripts/run_parse_batch.py --first 1 --last 1
-    uv run --project backend python backend/scripts/run_parse_batch.py --first 2 --last 30
+    uv run --project backend python backend/scripts/run_parse_batch.py \
+        --email you@agency.in --first 1 --last 1
+    uv run --project backend python backend/scripts/run_parse_batch.py \
+        --email you@agency.in --first 2 --last 30
 
 The state file (default <data>/parse_batch.json, git-ignored with data/) is appended to across
 runs; delete it to start a fresh batch.
@@ -14,7 +18,9 @@ runs; delete it to start a fresh batch.
 
 import argparse
 import asyncio
+import getpass
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -41,10 +47,19 @@ def wait_for_api(client: httpx2.Client) -> None:
     sys.exit(f"API at {client.base_url} is not healthy")
 
 
-def upload(args: argparse.Namespace, state: dict, manifest: dict) -> list[str]:
+def login(client: httpx2.Client, email: str, password: str) -> None:
+    """Log in; the client keeps the session cookie and sends the CSRF header from now on."""
+    response = client.post("/auth/login", json={"email": email, "password": password})
+    if response.status_code != 200:
+        sys.exit(f"login failed ({response.status_code}): {response.json().get('detail')}")
+    client.headers["X-CSRF-Token"] = client.cookies["hireops_csrf"]
+
+
+def upload(args: argparse.Namespace, state: dict, manifest: dict, password: str) -> list[str]:
     application_ids = []
     with httpx2.Client(base_url=args.api, timeout=30) as client:
         wait_for_api(client)
+        login(client, args.email, password)
         if not state["jobs"]:
             for jd_file in manifest["jds"]:
                 role = Path(jd_file).stem.split("_", 2)[2]  # jd_01_backend_python -> backend_python
@@ -93,6 +108,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--data", type=Path, default=Path("data"), help="generator output folder")
     parser.add_argument("--api", default="http://127.0.0.1:8000")
+    parser.add_argument("--email", required=True, help="a recruiter or admin account")
     parser.add_argument("--state", type=Path, help="default: <data>/parse_batch.json")
     parser.add_argument("--first", type=int, default=1, help="first resume (1-based)")
     parser.add_argument("--last", type=int, default=30, help="last resume (inclusive)")
@@ -104,8 +120,9 @@ def main() -> None:
     state = (
         json.loads(state_path.read_text()) if state_path.exists() else {"jobs": {}, "uploads": []}
     )
+    password = os.environ.get("HIREOPS_PASSWORD") or getpass.getpass("Password: ")
     try:
-        application_ids = upload(args, state, manifest)
+        application_ids = upload(args, state, manifest, password)
     finally:
         state_path.write_text(json.dumps(state, indent=2) + "\n")
     print(f"{len(application_ids)} uploaded; state in {state_path}")

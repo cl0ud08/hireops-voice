@@ -11,7 +11,7 @@ from urllib.parse import urlencode
 
 import pytest
 from approval_helpers import seed_job, seed_scored_application
-from conftest import SLACK_APPROVER, SLACK_CHANNEL, SLACK_SIGNING_SECRET, Api
+from conftest import SLACK_APPROVER, SLACK_CHANNEL, SLACK_SIGNING_SECRET, Api, create_user
 from slack_sdk.signature import SignatureVerifier
 
 from hireops.integrations.slack import APPROVE_ACTION, REJECT_ACTION
@@ -100,14 +100,15 @@ def test_a_signed_click_records_the_decision_and_queues_the_resume(
 
     assert response.status_code == 200
     row = approval(slack_api, first)
-    assert row["status"] == status and row["decided_by"] == f"slack:{SLACK_APPROVER}"
+    assert row["status"] == status and row["decided_by"] == f"user:{slack_api.user_id}"
     assert row["decided_at"] is not None
     assert approval(slack_api, second)["status"] == "pending"
     audit = slack_api.db.fetchrow(
         "SELECT actor, payload FROM audit_log WHERE action = 'approval.decided'"
     )
-    assert audit["actor"] == f"slack:{SLACK_APPROVER}"
-    assert json.loads(audit["payload"])["decision"] == status
+    assert audit["actor"] == f"user:{slack_api.user_id}"
+    payload = json.loads(audit["payload"])
+    assert (payload["decision"], payload["slack_user_id"]) == (status, SLACK_APPROVER)
 
     [message] = slack_api.rabbit.messages(APPROVAL_RESUME)
     assert message["body"]["approval_id"] == first
@@ -169,10 +170,16 @@ def test_unsigned_request_is_rejected(slack_api: Api) -> None:
     assert approval(slack_api, first)["status"] == "pending"
 
 
-def test_a_click_by_someone_not_on_the_approver_list_changes_nothing(slack_api: Api) -> None:
+@pytest.mark.parametrize("who", ["no_account", "inactive", "account_not_linked", "bad_value"])
+def test_a_click_by_someone_not_linked_and_active_changes_nothing(slack_api: Api, who: str) -> None:
     (first, _), ts = shortlisted(slack_api)
+    if who == "inactive":
+        create_user(slack_api.db, "gone@example.com", slack_user_id="U0INTRUDER", is_active=False)
+    if who == "account_not_linked":
+        create_user(slack_api.db, "unlinked@example.com", role="admin")
+    value = "not-a-uuid" if who == "bad_value" else first
 
-    response = click(slack_api, click_payload(first, user="U0INTRUDER", message_ts=ts))
+    response = click(slack_api, click_payload(value, user="U0INTRUDER", message_ts=ts))
 
     assert response.status_code == 200  # acknowledged, so Slack shows no error
     assert approval(slack_api, first)["status"] == "pending"
@@ -233,3 +240,41 @@ def test_without_slack_configured_the_callback_is_503(api: Api) -> None:
     response = api.client.post("/slack/events", content="payload={}")
 
     assert response.status_code == 503
+
+
+def test_a_linked_admin_can_decide_too(slack_api: Api) -> None:
+    (first, _), ts = shortlisted(slack_api)
+    admin = create_user(slack_api.db, "boss@example.com", role="admin", slack_user_id="U0BOSS")
+
+    click(slack_api, click_payload(first, user="U0BOSS", message_ts=ts))
+
+    assert approval(slack_api, first)["decided_by"] == f"user:{admin}"
+
+
+def test_deactivating_a_user_stops_their_clicks_at_once(slack_api: Api) -> None:
+    (first, _), ts = shortlisted(slack_api)
+    slack_api.db.execute(
+        "UPDATE users SET is_active = false WHERE slack_user_id = $1", SLACK_APPROVER
+    )
+
+    click(slack_api, click_payload(first, message_ts=ts))
+
+    assert approval(slack_api, first)["status"] == "pending"
+    [note] = slack_api.slack.called("chat.postEphemeral")
+    assert "not allowed" in note["text"]
+
+
+def test_decisions_from_before_phase_4_still_render(slack_api: Api) -> None:
+    (first, second), ts = shortlisted(slack_api)
+    slack_api.db.execute(
+        "UPDATE approvals SET status = 'approved', decided_by = 'slack:U0OLD', decided_at = now()"
+        " WHERE id = $1::uuid",
+        first,
+    )
+
+    click(slack_api, click_payload(second, message_ts=ts))
+
+    [update] = slack_api.slack.called("chat.update")
+    contexts = [b["elements"][0]["text"] for b in update["blocks"] if b["type"] == "context"]
+    assert any("<@U0OLD>" in c for c in contexts)
+    assert any(f"<@{SLACK_APPROVER}>" in c for c in contexts)

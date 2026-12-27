@@ -9,12 +9,14 @@ from slack_bolt.adapter.fastapi.async_handler import AsyncSlackRequestHandler
 
 from hireops.agent.pipeline import LazyPipeline
 from hireops.api.applications import router as applications_router
+from hireops.api.auth import router as auth_router
 from hireops.api.health import CHECK_TIMEOUT_SECONDS
 from hireops.api.health import router as health_router
 from hireops.api.jobs import router as jobs_router
 from hireops.api.shortlist import router as shortlist_router
 from hireops.api.slack import create_bolt_app
 from hireops.api.slack import router as slack_router
+from hireops.api.users import router as users_router
 from hireops.core.config import Settings, get_settings
 from hireops.db.session import create_engine, create_sessionmaker
 from hireops.integrations.slack import create_client as create_slack_client
@@ -24,6 +26,7 @@ from hireops.workers.broker import Broker, Topology
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings: Settings = app.state.settings
+    settings.require_jwt_secret()  # fail fast: the API can't sign or check sessions without it
     app.state.db_engine = create_engine(settings.database_url)
     app.state.sessionmaker = create_sessionmaker(app.state.db_engine)
     app.state.redis = Redis.from_url(
@@ -58,10 +61,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="HireOps Voice", lifespan=lifespan)
     app.state.settings = settings or get_settings()
     app.include_router(health_router)
+    app.include_router(auth_router)
     app.include_router(jobs_router)
     app.include_router(applications_router)
     app.include_router(shortlist_router)
     app.include_router(slack_router)
+    app.include_router(users_router)
     return app
 
 

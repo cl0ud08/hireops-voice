@@ -26,9 +26,11 @@ def test_create_job_returns_201_and_stores_it(api: Api) -> None:
     row = api.db.fetchrow("SELECT * FROM jobs WHERE id = $1::uuid", job["id"])
     assert row["agency_id"] == DEFAULT_AGENCY_ID
     assert json.loads(row["screening_questions"]) == ["What is your notice period?"]
-    assert row["created_by"] == "api:anonymous"
-    audit = api.db.fetchrow("SELECT actor, action, payload FROM audit_log")
-    assert (audit["actor"], audit["action"]) == ("api:anonymous", "job.created")
+    assert row["created_by"] == f"user:{api.user_id}"
+    audit = api.db.fetchrow(
+        "SELECT actor, action, payload FROM audit_log WHERE action != 'auth.login'"
+    )
+    assert (audit["actor"], audit["action"]) == (f"user:{api.user_id}", "job.created")
     assert json.loads(audit["payload"]) == {"job_id": job["id"]}
 
 
