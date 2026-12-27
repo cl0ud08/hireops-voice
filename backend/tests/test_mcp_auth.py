@@ -202,3 +202,14 @@ def test_minted_token_carries_the_expected_claims(mcp_server: McpServer) -> None
     payload = jwt.decode(token, TEST_MCP_AGENT_SECRET, ["HS256"], audience=mcp_server.url)
     assert payload["scope"] == "ats" and payload["sub"] == "agent:screening_pipeline"
     assert claims.expires_at - datetime.now(UTC) <= timedelta(minutes=5)
+
+
+def test_agent_tokens_are_short_lived_and_name_an_agent(mcp_server: McpServer) -> None:
+    from hireops.mcp_ats.auth import mint_agent_token
+
+    token = mint_agent_token(mcp_server.settings, "agent:screening_pipeline")
+    claims = jwt.decode(token, TEST_MCP_AGENT_SECRET, ["HS256"], audience=mcp_server.url)
+
+    assert claims["exp"] - claims["iat"] == 300
+    with pytest.raises(ValueError, match="not an agent name"):
+        mint_agent_token(mcp_server.settings, "user:123")

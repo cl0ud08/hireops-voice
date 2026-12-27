@@ -32,6 +32,7 @@ USER = "00000000-0000-4000-8000-0000000000bb"
 PROTECTED = {
     ("GET", "/auth/me"): {},
     ("POST", "/auth/logout"): {},
+    ("POST", "/auth/mcp-token"): {},
     ("POST", "/jobs"): {"json": {"title": "T", "jd_text": "D"}},
     ("POST", "/jobs/{job_id}/applications"): {
         "files": {"file": ("r.pdf", b"%PDF-1.4 tiny", "application/pdf")}

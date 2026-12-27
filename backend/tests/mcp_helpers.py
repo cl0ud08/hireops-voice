@@ -12,13 +12,14 @@ from typing import Any
 
 import httpx2
 import uvicorn
-from conftest import TEST_JWT_SECRET, TEST_MCP_AGENT_SECRET
+from conftest import TEST_JWT_SECRET
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import CallToolResult, Tool
 
 from hireops.core.config import Settings
 from hireops.core.security import create_mcp_token
+from hireops.mcp_ats.auth import mint_agent_token
 from hireops.mcp_ats.server import create_app
 
 AGENT = "agent:screening_pipeline"
@@ -39,9 +40,7 @@ class McpServer:
         return create_mcp_token(user_id, secret=TEST_JWT_SECRET, audience=self.url, ttl=ttl)[0]
 
     def agent_token(self, subject: str = AGENT) -> str:
-        return create_mcp_token(
-            subject, secret=TEST_MCP_AGENT_SECRET, audience=self.url, ttl=timedelta(minutes=5)
-        )[0]
+        return mint_agent_token(self.settings, subject)  # the production helper
 
     @asynccontextmanager
     async def client(self, token: str) -> AsyncIterator[Client]:

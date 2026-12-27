@@ -12,12 +12,19 @@ that fails verification gets the SDK's 401; a missing scope gets its 403.
 
 import logging
 import uuid
+from datetime import timedelta
 
 from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.provider import AccessToken, TokenVerifier
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from hireops.core.security import AGENT_SUBJECT, InvalidTokenError, decode_mcp_token
+from hireops.core.config import Settings
+from hireops.core.security import (
+    AGENT_SUBJECT,
+    InvalidTokenError,
+    create_mcp_token,
+    decode_mcp_token,
+)
 from hireops.db.models import DEFAULT_AGENCY_ID, User
 from hireops.mcp_ats.service import Principal
 
@@ -78,6 +85,19 @@ class McpTokenVerifier(TokenVerifier):
             resource=self._audience,
             claims={AGENCY_CLAIM: str(agency_id)},
         )
+
+
+def mint_agent_token(settings: Settings, agent: str) -> str:
+    """A short-lived token for the agent itself (`agent:<name>`), signed with MCP_AGENT_SECRET."""
+    if not AGENT_SUBJECT.fullmatch(agent):
+        raise ValueError(f"not an agent name: {agent!r}")
+    token, _ = create_mcp_token(
+        agent,
+        secret=settings.require_mcp_agent_secret(),
+        audience=settings.mcp_resource_url,
+        ttl=timedelta(seconds=settings.mcp_agent_token_ttl_seconds),
+    )
+    return token
 
 
 def current_principal() -> Principal | None:

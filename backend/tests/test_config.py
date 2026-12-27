@@ -1,7 +1,7 @@
 from pathlib import Path
 
 import pytest
-from conftest import TEST_JWT_SECRET
+from conftest import TEST_JWT_SECRET, TEST_MCP_AGENT_SECRET
 from pydantic import ValidationError
 
 from hireops.core.config import Settings
@@ -197,3 +197,35 @@ def test_production_requires_secure_cookies() -> None:
             jwt_secret="x" * 32,
             auth_cookie_secure=False,
         )
+
+
+# --- MCP (Phase 5) ------------------------------------------------------------------------------
+
+
+def test_mcp_defaults() -> None:
+    settings = _settings()
+
+    assert settings.mcp_agent_secret is None
+    assert settings.mcp_resource_url == "http://127.0.0.1:8001/mcp"
+    assert settings.mcp_allowed_hosts == ["127.0.0.1:8001", "localhost:8001"]
+    assert settings.mcp_user_token_ttl_minutes == 60
+    assert settings.mcp_agent_token_ttl_seconds == 300
+
+
+def test_missing_mcp_agent_secret_is_reported_when_required() -> None:
+    with pytest.raises(ValueError, match="MCP_AGENT_SECRET is not set"):
+        _settings().require_mcp_agent_secret()
+
+
+def test_short_mcp_agent_secret_rejected() -> None:
+    with pytest.raises(ValidationError, match="MCP_AGENT_SECRET must be at least 32"):
+        _settings(mcp_agent_secret="x" * 31)
+
+
+def test_mcp_agent_secret_must_differ_from_jwt_secret() -> None:
+    with pytest.raises(ValidationError, match="must differ from JWT_SECRET"):
+        _settings(jwt_secret="s" * 40, mcp_agent_secret="s" * 40)
+
+
+def test_tests_use_the_fixed_mcp_agent_secret(test_settings: Settings) -> None:
+    assert test_settings.require_mcp_agent_secret() == TEST_MCP_AGENT_SECRET

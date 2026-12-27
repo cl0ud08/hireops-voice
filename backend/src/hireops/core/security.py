@@ -112,6 +112,7 @@ AGENT_SUBJECT = re.compile(r"^agent:[a-z][a-z0-9_]{1,63}$")
 @dataclass(frozen=True)
 class McpClaims:
     subject: str  # a user id (user tokens) or `agent:<name>` (agent tokens)
+    jti: str
     scopes: tuple[str, ...]
     audience: str
     expires_at: datetime
@@ -126,13 +127,13 @@ def create_mcp_token(
     now: datetime | None = None,
 ) -> tuple[str, McpClaims]:
     issued_at = (now or datetime.now(UTC)).replace(microsecond=0)
-    claims = McpClaims(subject, (MCP_SCOPE,), audience, issued_at + ttl)
+    claims = McpClaims(subject, secrets.token_urlsafe(16), (MCP_SCOPE,), audience, issued_at + ttl)
     payload = {
         "sub": subject,
         "aud": audience,
         "iat": issued_at,
         "exp": claims.expires_at,
-        "jti": secrets.token_urlsafe(16),
+        "jti": claims.jti,
         "scope": " ".join(claims.scopes),
     }
     return jwt.encode(payload, secret, algorithm=ALGORITHM), claims
@@ -151,6 +152,7 @@ def decode_mcp_token(token: str, *, secret: str, audience: str) -> McpClaims:
             raise ValueError("scope and sub must be strings")
         return McpClaims(
             subject=payload["sub"],
+            jti=str(payload["jti"]),
             scopes=tuple(payload["scope"].split()),
             audience=audience,
             expires_at=datetime.fromtimestamp(payload["exp"], UTC),

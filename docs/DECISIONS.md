@@ -601,3 +601,16 @@ One entry per non-trivial choice. Rewrite in your own words over time: these are
   but clients that need OAuth discovery (dynamic registration, authorization code flow) can't
   connect; only clients that send a static bearer header can (our agent, MCP Inspector). A user
   MCP token stays valid until it expires (60 minutes) unless the user is deactivated.
+
+### 2026-12-27: Phase 5 — issuing MCP tokens (draft)
+- **Decision:** `POST /auth/mcp-token` (any logged-in recruiter or admin; session + CSRF) returns
+  a bearer token for the MCP server only: `aud` = `MCP_RESOURCE_URL`, scope `ats`, 60 minutes
+  (`MCP_USER_TOKEN_TTL_MINUTES`, at most 8 hours), `Cache-Control: no-store`. Its issue is audited
+  (`auth.mcp_token_issued`: user, `jti`, audience, expiry; never the token). The agent mints its
+  own 5-minute token with `mint_agent_token(settings, "agent:<name>")`, signed with
+  MCP_AGENT_SECRET. Settings refuse an agent secret under 32 characters or equal to JWT_SECRET.
+- **Why:** reuses the Phase 4 session and signing key for people, with a separate audience so the
+  two token kinds can't stand in for each other; a short lifetime replaces a revocation list.
+- **Alternatives:** a deny-list for MCP tokens (a Redis lookup per MCP request); long-lived API
+  keys stored hashed (a table and a revocation UI).
+- **Trade-off:** logging out doesn't end an issued MCP token; deactivating the user does, at once.

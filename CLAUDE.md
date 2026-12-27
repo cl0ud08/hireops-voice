@@ -52,7 +52,7 @@ characters: `python -c "import secrets; print(secrets.token_urlsafe(48))"`) and 
 - `uv run --project backend pre-commit run --all-files` (install hooks once: `... pre-commit install`)
 - `uv run --project backend fastapi dev backend/src/hireops/api/main.py` (public: `GET /health`,
   `POST /auth/login`, the Slack callback `POST /slack/events`. Recruiter or admin session:
-  `GET /auth/me`, `POST /auth/logout`, `POST /jobs`, `POST /jobs/{job_id}/applications` with a
+  `GET /auth/me`, `POST /auth/logout`, `POST /auth/mcp-token`, `POST /jobs`, `POST /jobs/{job_id}/applications` with a
   multipart PDF `file`, `POST /jobs/{job_id}/shortlist?k=5`. Admin only: `POST /users`,
   `GET /users`, `PATCH /users/{user_id}`. Slack setup: `docs/SLACK_SETUP.md`, then `ngrok http 8000`)
 - Login flow (Phase 4): `POST /auth/login` with `{"email", "password"}` sets the httpOnly
@@ -83,6 +83,10 @@ characters: `python -c "import secrets; print(secrets.token_urlsafe(48))"`) and 
 - `uv run --project backend python -m evals.run --suite scoring` (live Gemini free-tier eval of the
   labeled pairs; `--record` saves fixtures; `--replay` prints the report from fixtures; writes
   `evals/results/<date>-scoring-<model>.md/.json`; progress in `data/eval_scoring_state.json`)
+- `uv run --project backend python -m hireops.mcp_ats` (MCP ATS server, Phase 5: Streamable HTTP at
+  `http://127.0.0.1:8001/mcp`; needs `JWT_SECRET` and `MCP_AGENT_SECRET` in `.env`. Bearer token for a
+  recruiter: `POST /auth/mcp-token` with session cookie + `X-CSRF-Token`; valid 60 minutes, for the MCP
+  server only. Every write tool needs an approved `ats_write` approval for that exact call)
 - `docker run --rm -v "$PWD":/repo:ro zricethezav/gitleaks:latest git /repo --log-opts="--all"`
   (secret scan of all history; `.gitleaks.toml` allowlists only fixture cache keys; expect no leaks)
 
